@@ -14,6 +14,15 @@ only after a kernel change or a browser engine upgrade; last pass on `f97dd6a`),
 and the owner's approval of "Phase 2 performance closed"
 ([closeout](PHASE-2-CLOSEOUT.md#approval)).
 
+**Status (2026-11-29):** the headed Chrome re-measure ran on `eb231de` and
+every budget passes in both browsers; the Chrome default view measures
+195.6 ms against 250 ms
+([closeout](PHASE-2-CLOSEOUT.md#confirming-release-session-2026-11-29)). Open:
+the owner's approval of "Phase 2 performance closed"
+([closeout](PHASE-2-CLOSEOUT.md#approval)), and the pre-release overhead rerun
+(item 0), which is still not due. The smaller owner items listed under
+2026-11-25 are unchanged.
+
 **Status (2026-11-25):** no item has changed state since 2026-10-21. The same
 three are open, all with the owner: the headed Chrome re-measure of the
 default view ("Easy default view in Chrome", item 0), the pre-release overhead
@@ -186,7 +195,7 @@ Estimates are engineering days. They are planning figures and may overlap.
       [closeout](PHASE-2-CLOSEOUT.md#confirming-release-session-2026-10-20);
       the "Phase 2 performance closed" approval stays blank until the next
       item is done.
-- [ ] **Easy default view in Chrome: optimize the analytic paths, re-measure**
+- [x] **Easy default view in Chrome: optimize the analytic paths, re-measure**
       (owner decision 2026-10-20: optimize the analytic paths' cost on the
       views they mostly refuse, adopt 8 bands per worker, re-measure, then
       decide the budget). Directional paired runs on 2026-10-20 (bundled
@@ -202,7 +211,12 @@ Estimates are engineering days. They are planning figures and may overlap.
       wall ratio against `b642fd6` 1.227 in Chromium and 1.237 in Firefox,
       stable medians 194.4 and 197.0 ms in the bundled headless browsers;
       [evidence](../../evidence/phase-2/2026-10-20-ab73117-analytic-cost/summary.md)).
-      The headed release re-measure is still pending.
+      Re-measured headed on 2026-11-29 on `eb231de` (branded Chrome
+      158.0.8127.88 and Firefox 161.0, 22 warm pairs): stable 195.6 ms in
+      Chrome and 143.5 ms in Firefox against 250 ms; every other budget passes
+      in both browsers
+      ([evidence](../../evidence/phase-2/2026-11-29-eb231de-release/summary.md)).
+      No budget change is needed.
 - [x] **Merge PR #25** (owner). Merged 2026-10-18 (`5a4c611`). This also clears the Dependabot `source-map-js`
       alert on `main`.
 - [x] **Review the five catalog annotations' wording** (`catalog/curation.v2.json`) (owner).
