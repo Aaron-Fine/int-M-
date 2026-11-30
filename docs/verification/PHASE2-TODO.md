@@ -24,9 +24,10 @@ the owner's approval of "Phase 2 performance closed"
 2026-11-25 are unchanged.
 
 **Status (2026-11-29, later):** the owner approved "Phase 2 performance
-closed" ([closeout](PHASE-2-CLOSEOUT.md#approval)) and recorded the
-screen-reader checks as not tested (no Orca session), as the Phase 1 record
-did ([REQUIREMENTS](REQUIREMENTS.md#phase-2-ux-requirements)). Still open:
+closed" ([closeout](PHASE-2-CLOSEOUT.md#approval)) and marked
+`MI-UX-018`, `MI-UX-019` and `MI-UX-020` Pass on the automated accessibility
+evidence without an Orca session, as the Phase 1 record was
+([REQUIREMENTS](REQUIREMENTS.md#phase-2-ux-requirements)). Still open:
 the owner's review of the container screenshot baselines, and the
 pre-release overhead rerun (item 0), which is not due.
 
