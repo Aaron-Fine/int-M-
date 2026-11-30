@@ -23,6 +23,13 @@ the owner's approval of "Phase 2 performance closed"
 (item 0), which is still not due. The smaller owner items listed under
 2026-11-25 are unchanged.
 
+**Status (2026-11-29, later):** the owner approved "Phase 2 performance
+closed" ([closeout](PHASE-2-CLOSEOUT.md#approval)) and recorded the
+screen-reader checks as not tested (no Orca session), as the Phase 1 record
+did ([REQUIREMENTS](REQUIREMENTS.md#phase-2-ux-requirements)). Still open:
+the owner's review of the container screenshot baselines, and the
+pre-release overhead rerun (item 0), which is not due.
+
 **Status (2026-11-25):** no item has changed state since 2026-10-21. The same
 three are open, all with the owner: the headed Chrome re-measure of the
 default view ("Easy default view in Chrome", item 0), the pre-release overhead

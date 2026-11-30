@@ -9,10 +9,10 @@
   release-protocol run below ran there in branded stable Chrome 155 and
   Firefox 157, headed, with the session kept awake by
   `kde-inhibit --screenSaver --power`.
-- Status: **Proposed.** Gate results are measured. The latency budgets and
-  the conditional-workstream dispositions are proposals for the project
-  owner; they become final when the approval at the end of this record is
-  filled in.
+- Status: **Approved 2026-11-29.** Every decision in the
+  [approval](#approval) at the end of this record is filled in; the last,
+  "Phase 2 performance closed", was approved on the 2026-11-29 release
+  session.
 
 Status vocabulary follows the [Phase 0/1 closeout](PHASE-0-1-CLOSEOUT.md):
 **Pass**, **Partial**, **Not met**, plus **Proposed** for a drafted decision
@@ -272,8 +272,8 @@ The analytic-path overhead gate (ADR 0010) runs in the bundled engines, which
 are unchanged (`@playwright/test` 1.64.1), and no gated kernel function has
 changed since `f97dd6a`, so it is not due.
 
-With this session the open performance work is done; the
-"Phase 2 performance closed" approval below is the owner's.
+With this session the open performance work is done. The owner approved
+"Phase 2 performance closed" on 2026-11-29.
 
 ## Conditional workstream dispositions
 
@@ -418,4 +418,4 @@ F is still not a performance gate: this note changes no latency budget or perfor
 | Workstream M: conjugate mirroring                                       | Decided 2026-10-16: remove ("Considering its limited scope of applicability I do not think that the added complexity is worth it"); ADR 0008                                                    |
 | Opt-in diagnostics: counters mode moved out of the ≤5% budget (A above) | Approved 2026-10-16: counters offline only, implemented                                                                                                                                         |
 | Workstream B recorded as not met in Firefox, superseded for users by C  | Approved 2026-10-16 ("Go with option 1 and record it"); follow-up dormant unless a Firefox budget is missed                                                                                     |
-| Phase 2 performance closed                                              |                                                                                                                                                                                                 |
+| Phase 2 performance closed                                              | Approved 2026-11-29 ("Performance: approved"), on the [2026-11-29 release session](#confirming-release-session-2026-11-29)                                                                      |
