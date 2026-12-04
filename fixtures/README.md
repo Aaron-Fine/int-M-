@@ -116,6 +116,12 @@ look at: with the side-panel fix the evidence card is as tall as its content,
 so `selected-marker-evidence` is now about 1,640 px tall and mostly blank below
 the visible part of the panel; that test may want to shoot differently.
 
+Baselines stale since 2026-12-04: the owner's review found markers as large as
+their components wrong, so glyphs are now 10 to 16 px and the ring is gone
+(`markerGlyphPx`). `catalog-overlay` and `selected-marker` in both engines
+still show the old markers and will differ until they are rewritten in the
+pinned container, which was not available where the change was made.
+
 ## Orbit fixtures
 
 `orbits.v1.json` is an independently generated high-precision reference set for

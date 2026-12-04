@@ -767,7 +767,8 @@ button.nesting-trail__node:hover {
 
 /* The glyph is an outline in white over a dark halo, with a faint fill, so the component it names
    stays visible underneath and the marker never reads as a period colour. Its diameter, --glyph, is
-   the component's size on screen within 10 to 40px (markerScale); the hit box does not change. */
+   half the component's size on screen within 10 to 16px (markerGlyphPx); the hit box does not
+   change. */
 .catalog-marker__dot {
   position: absolute;
   top: 50%;
@@ -793,26 +794,6 @@ button.nesting-trail__node:hover {
   stroke-width: 1.75;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
-}
-
-/* A satellite larger than its glyph on screen: a thin ring of its estimated diameter. */
-.catalog-marker__ring {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: var(--ring);
-  height: var(--ring);
-  pointer-events: none;
-  border: 1.5px solid rgb(255 255 255 / 72%);
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 1px rgb(6 9 10 / 45%),
-    inset 0 0 0 1px rgb(6 9 10 / 45%);
-  transform: translate(-50%, -50%);
-}
-
-.catalog-marker--selected .catalog-marker__ring {
-  border-color: var(--accent);
 }
 
 .catalog-marker:hover .catalog-marker__shape,
