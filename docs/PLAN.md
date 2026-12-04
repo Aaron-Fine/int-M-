@@ -410,7 +410,8 @@ part on 2026-11-29 and closed the phase on 2026-12-04; the disposition and the
 items carried past the close are in
 [PHASE-2-CLOSEOUT.md](verification/PHASE-2-CLOSEOUT.md#phase-2-closeout-disposition).
 The owner's review of the screenshot baselines that day changed one refinement:
-catalog markers are now small glyphs and no longer the size of their components.
+catalog markers are now one small size and no longer the size of their components
+(a refinement after the close).
 
 ### Phase 3 — measured numerical extension
 

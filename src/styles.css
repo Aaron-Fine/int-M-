@@ -766,16 +766,16 @@ button.nesting-trail__node:hover {
 }
 
 /* The glyph is an outline in white over a dark halo, with a faint fill, so the component it names
-   stays visible underneath and the marker never reads as a period colour. Its diameter, --glyph, is
-   half the component's size on screen within 10 to 16px (markerGlyphPx); the hit box does not
-   change. */
+   stays visible underneath and the marker never reads as a period colour. It is one size
+   whatever the component's size on screen, so a marker points at its component and never outlines
+   it (owner review, 2026-12-04). */
 .catalog-marker__dot {
   position: absolute;
   top: 50%;
   left: 50%;
   display: block;
-  width: var(--glyph, 1.5rem);
-  height: var(--glyph, 1.5rem);
+  width: 0.75rem;
+  height: 0.75rem;
   overflow: visible;
   transform: translate(-50%, -50%);
 }

@@ -3025,34 +3025,30 @@ test.describe('Catalog core (ADR 0014)', () => {
     );
   });
 
-  test('draws marker glyphs smaller than their components, with no ring', async ({ page }) => {
+  test('draws every marker glyph at one size, with no ring', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Explore', exact: true }).click();
     await expect(page.locator('#explorer')).toHaveAttribute('data-render-stage', 'stable', {
       timeout: 20_000,
     });
-    const glyphWidth = (id: string) =>
+    const glyphWidths = () =>
       page
-        .locator(`.catalog-marker[data-catalog-id="${id}"] .catalog-marker__dot`)
-        .evaluate((dot) => dot.getBoundingClientRect().width);
+        .locator('.catalog-marker__dot')
+        .evaluateAll((dots) => dots.map((dot) => Math.round(dot.getBoundingClientRect().width)));
 
-    // The 1/2-bulb is about 115 px across here: its glyph stays at the 16 px maximum.
-    expect(await glyphWidth('mi-p2-1-2')).toBeCloseTo(16, 0);
+    // The 1/2-bulb is about 115 px across here and the smallest components a few px: one glyph size.
+    const atDefault = await glyphWidths();
+    expect(atDefault.length).toBeGreaterThan(1);
+    expect(new Set(atDefault)).toEqual(new Set([12]));
     await expect(page.locator('.catalog-marker__ring')).toHaveCount(0);
 
-    // The 1/4-bulb: its glyph never exceeds 16 px, however close the view.
+    // Closer, the 1/4-bulb fills much of the view and its glyph is the same size.
     const quarter = 'mi-p4-1-2';
-    const stable = () =>
-      expect(page.locator('#explorer')).toHaveAttribute('data-render-stage', 'stable', {
-        timeout: 20_000,
-      });
-    const before = await glyphWidth(quarter);
-    expect(before).toBeGreaterThanOrEqual(10);
-    expect(before).toBeLessThanOrEqual(16);
     await page.goto('/?v=1&c=0.2822713907669139,0.5300606175785253&s=0.5');
-    await stable();
-    expect(await glyphWidth(quarter)).toBeCloseTo(16, 0);
-    await expect(page.locator('.catalog-marker__ring')).toHaveCount(0);
+    await expect(page.locator('#explorer')).toHaveAttribute('data-render-stage', 'stable', {
+      timeout: 20_000,
+    });
+    expect(new Set(await glyphWidths())).toEqual(new Set([12]));
     // The hit box stays the 44 px target (or the 24 px compact one) whatever the glyph.
     const hit = await page
       .locator(`.catalog-marker[data-catalog-id="${quarter}"]`)

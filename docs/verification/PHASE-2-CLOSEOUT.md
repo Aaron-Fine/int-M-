@@ -465,6 +465,13 @@ Closing the phase leaves these recorded, none of them blocking:
   [What this record does not establish](#what-this-record-does-not-establish)
   stand.
 
+Changes after the close are refinements and do not move the closing baseline.
+The first, from the owner's review of the screenshot baselines on 2026-12-04:
+catalog markers are one fixed size and the component-sized ring is removed,
+which leaves the `catalog-overlay` and `selected-marker` baselines stale until
+they are rewritten in the pinned container
+([fixtures/README.md](../../fixtures/README.md#advisory-screenshots)).
+
 Phase 3 remains research only
 ([proof program](PHASE-3-PROOF-PROGRAM.md)); closing Phase 2 opens no Phase 3
 product work and leaves the `6,000,000×` ceiling unchanged.

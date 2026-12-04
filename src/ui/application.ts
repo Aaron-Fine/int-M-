@@ -1287,7 +1287,6 @@ export function mountApplication(host: HTMLElement): () => void {
       marker.classList.toggle('catalog-marker--label-hidden', !planned.labelVisible);
       marker.style.left = `${planned.x * 100}%`;
       marker.style.top = `${planned.y * 100}%`;
-      marker.style.setProperty('--glyph', `${planned.glyphPx.toFixed(1)}px`);
       visible.push(marker);
     }
     for (const [id, marker] of catalogMarkers) {
