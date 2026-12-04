@@ -7,6 +7,15 @@ recorded separately in [PHASE-2-CLOSEOUT.md](PHASE-2-CLOSEOUT.md). The other
 Phase 2 items had no closeout. The audit behind this list (2026-10-16) found
 each one partial or not started.
 
+**Status (2026-12-04): Phase 2 is closed.** The owner closed the phase on
+`main` at `6af87a1`
+([closeout disposition](PHASE-2-CLOSEOUT.md#phase-2-closeout-disposition)).
+Items 1 to 8 are done and performance was approved on 2026-11-29. Two things
+are carried past the close and block nothing: the owner's review of the
+advisory container screenshot baselines, which is not recorded, and the
+pre-release overhead rerun (item 0), which stays a standing step and is not
+due. The status notes below are the history.
+
 **Status (2026-10-21):** items 1 to 8 are done, and the flake watch closed as
 load noise. Open: the headed Chrome re-measure of the default view ("Easy
 default view in Chrome", item 0), the pre-release overhead rerun (item 0, due

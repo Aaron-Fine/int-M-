@@ -31,7 +31,7 @@ The initial implementation is a Vite-based, strict TypeScript application with v
 
 The orbit engine will consume canonical complex parameters. Pixel-to-parameter and other coordinate conversions will live at an isolated chart boundary, leaving a clean seam for later experiments with multiplier, Böttcher, or straightening coordinates.
 
-See [the project plan](docs/PLAN.md), [the research notes](docs/RESEARCH.md), [the implementation guide](docs/IMPLEMENTATION.md), [the Phase 0/1 closeout evidence](docs/verification/PHASE-0-1-CLOSEOUT.md), and [the SysML v2 system model](model/README.md).
+See [the project plan](docs/PLAN.md), [the research notes](docs/RESEARCH.md), [the implementation guide](docs/IMPLEMENTATION.md), [the Phase 0/1 closeout evidence](docs/verification/PHASE-0-1-CLOSEOUT.md), [the Phase 2 closeout](docs/verification/PHASE-2-CLOSEOUT.md), and [the SysML v2 system model](model/README.md).
 
 ## Run locally
 
@@ -46,12 +46,12 @@ Run `npm run check` before submitting a pull request. It checks formatting, lint
 
 ## Status
 
-As of 2026-11-25:
+As of 2026-12-04:
 
 - **Phases 0 and 1 are closed** ([closeout evidence](docs/verification/PHASE-0-1-CLOSEOUT.md)).
 - **The Phase 2 core atlas is delivered:** progressive worker CPU rendering, bounded pan and zoom through `6,000,000×`, stability/multiplier/period views, an evidence-aware inspector, shareable versioned links, and a 4,016-entry catalog of exact period 1 to 12 with a list, find field and bounded markers.
 - **Explorer refinements since then:** the period legend ranks the periods of the view by area and outlines one on hover or focus (a press isolates it); the multiplier view draws internal-coordinate contours; the inspector shows the dynamical plane of the inspected point and a component lens whose p/q ticks zoom to that child component; a nesting trail above the image spells the view's angled internal address; and catalog markers are outlines sized to their components.
-- **Phase 2 performance is closed** (owner approval 2026-11-29): the headed release session meets every latency budget in both browsers ([closeout](docs/verification/PHASE-2-CLOSEOUT.md)). The open owner item is the review of the container screenshot baselines. They are listed in [PHASE2-TODO](docs/verification/PHASE2-TODO.md) and the [Phase 2 closeout](docs/verification/PHASE-2-CLOSEOUT.md#approval).
+- **Phase 2 is closed** (2026-12-04). The owner approved its performance part on 2026-11-29: the headed release session meets every latency budget in both browsers. The disposition, and the two items carried past the close (the review of the advisory screenshot baselines and the standing pre-release overhead rerun), are in the [Phase 2 closeout](docs/verification/PHASE-2-CLOSEOUT.md#phase-2-closeout-disposition).
 - **Phase 3 is research only.** Perturbation backend and verifier pilots exist under `poc/` and are checked against independent interval oracles; no renderer imports them, the product-need gate is open, and the zoom ceiling is unchanged ([proof program](docs/verification/PHASE-3-PROOF-PROGRAM.md), [ADR 0015](docs/decisions/0015-verifier-closure-tolerance-and-zoom-bound.md)).
 
 Direct WebGPU and perturbation are intentionally deferred rather than missing Phase 0 work.

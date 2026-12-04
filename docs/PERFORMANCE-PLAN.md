@@ -10,8 +10,8 @@ evidence links. It is a status document, not a marketing document:
   ([ADR 0006](decisions/0006-watched-lag-default-classifier.md), accepted
   2026-10-15 on the release-protocol Stage A run in both branded browsers);
   `legacy-scan` was the reference mode until it was removed 2026-10-16 (ADR 0007). Phase 2 closure is recorded in
-  [PHASE-2-CLOSEOUT.md](verification/PHASE-2-CLOSEOUT.md) (proposed, awaiting
-  owner approval).
+  [PHASE-2-CLOSEOUT.md](verification/PHASE-2-CLOSEOUT.md) (performance
+  approved 2026-11-29; Phase 2 closed 2026-12-04).
 - Evidence lives in two tiers. **Release-comparable** evidence is the frozen
   corpus protocol of [PERFORMANCE-CORPUS.md](verification/PERFORMANCE-CORPUS.md)
   run on target hardware in stable branded Chrome and Firefox.
