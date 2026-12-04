@@ -157,10 +157,10 @@ to the panel and the viewport index asynchronously; if it cannot load, the curat
 Markers are bounded by `src/ui/marker-density.ts` and the lookup by `src/catalog/viewport-index.ts`;
 the list and find field are `src/ui/catalog-panel.ts` and `src/catalog/find.ts`.
 
-The marker policy also sizes what it places. `markerScale` in `src/ui/marker-density.ts` draws each
-glyph at its component's size on screen, clamped to 10 to 40 CSS px; a satellite larger than that
-keeps a small glyph at its centre and gets a ring of its estimated diameter. Hit boxes and
-collisions do not depend on the glyph size. Label boxes use the text width that the UI measures in
+Every marker glyph is one size, 0.75rem (`.catalog-marker__dot` in `src/styles.css`), so a marker
+points at its component and never outlines it. Until 2026-12-04 the glyph was the component's own
+size up to 40 px and a larger satellite got a ring of its diameter; the owner's review removed both.
+Label boxes use the text width that the UI measures in
 the label's own font (`labelWidthPx`), with the per-character estimate only as the fallback; this
 replaced the fixed 14rem maximum recorded in ADR 0014.
 

@@ -1,4 +1,5 @@
 import type { Viewport } from '../domain';
+import { DECIMAL_PATTERN } from './share-state';
 import { MAX_SCALE, MIN_SCALE, QUALITY_PROFILES, type QualityProfileId } from './view-state';
 
 /**
@@ -18,9 +19,6 @@ export interface BenchmarkParams {
   /** Validated `?quality=` profile id; absent when missing or invalid. */
   readonly qualityProfile?: QualityProfileId | undefined;
 }
-
-/** Strict decimal-string form: optional sign, digits with optional fraction, optional exponent. */
-const DECIMAL_PATTERN = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 
 /**
  * Parses a `re,im,spanY` triple of exact decimal strings into a Viewport.

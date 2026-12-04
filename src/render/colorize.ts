@@ -155,12 +155,9 @@ const writeAttracting = (
   offset: number,
   period: number,
   multiplierMagnitude: number,
-  multiplierAngle: number,
-  x: number,
-  y: number,
+  // Never 'multiplier': those pixels go through MultiplierNeighbours.write.
   view: SemanticView,
   periodColors: ReadonlyMap<number, number>,
-  stripeWeight = 1,
 ): void => {
   if (view === 'period') {
     const packed = periodColors.get(period) ?? OTHER_PERIODS_PACKED;
@@ -170,12 +167,20 @@ const writeAttracting = (
     rgba[offset + 3] = 255;
     return;
   }
-  if (view === 'stability') {
-    const stabilityExponent = -Math.log(multiplierMagnitude) / period;
-    const normalized = Number.isFinite(stabilityExponent) ? 1 - Math.exp(-stabilityExponent) : 1;
-    writeGray(rgba, offset, clampByte(35 + 205 * normalized));
-    return;
-  }
+  const stabilityExponent = -Math.log(multiplierMagnitude) / period;
+  const normalized = Number.isFinite(stabilityExponent) ? 1 - Math.exp(-stabilityExponent) : 1;
+  writeGray(rgba, offset, clampByte(35 + 205 * normalized));
+};
+
+/** One attracting multiplier pixel; `phase` is its stripe phase (MultiplierNeighbours.write). */
+const writeMultiplier = (
+  rgba: Uint8ClampedArray,
+  offset: number,
+  multiplierMagnitude: number,
+  multiplierAngle: number,
+  phase: number,
+  stripeWeight: number,
+): void => {
   writeHsl(
     rgba,
     offset,
@@ -184,10 +189,9 @@ const writeAttracting = (
     0.3 + 0.35 * (1 - multiplierMagnitude),
   );
   // Oriented lightness stripes (modulateForMultiplierAngle).
-  const projection = x * Math.cos(multiplierAngle) + y * Math.sin(multiplierAngle);
   const amplitude =
     stripeWeight === 1 ? MULTIPLIER_STRIPE_AMPLITUDE : MULTIPLIER_STRIPE_AMPLITUDE * stripeWeight;
-  const stripe = Math.sin(projection * MULTIPLIER_STRIPE_FREQUENCY) >= 0 ? amplitude : -amplitude;
+  const stripe = Math.sin(phase) >= 0 ? amplitude : -amplitude;
   rgba[offset] = clampByte((rgba[offset] ?? 0) + stripe);
   rgba[offset + 1] = clampByte((rgba[offset + 1] ?? 0) + stripe);
   rgba[offset + 2] = clampByte((rgba[offset + 2] ?? 0) + stripe);
@@ -311,18 +315,7 @@ class MultiplierNeighbours {
       hasLeft ? Math.abs(phase - this.#leftPhase) : 0,
       hasAbove ? Math.abs(phase - abovePhase) : 0,
     );
-    writeAttracting(
-      rgba,
-      offset,
-      unpackPeriod(word),
-      magnitude,
-      angle,
-      x,
-      y,
-      'multiplier',
-      EMPTY_COLORS,
-      multiplierStripeWeight(step),
-    );
+    writeMultiplier(rgba, offset, magnitude, angle, phase, multiplierStripeWeight(step));
     if (
       (hasLeft &&
         crossesMultiplierContour(magnitude, angle, this.#leftMagnitude, this.#leftAngle)) ||
@@ -344,8 +337,6 @@ class MultiplierNeighbours {
     this.#leftWord = word;
   }
 }
-
-const EMPTY_COLORS: ReadonlyMap<number, number> = new Map();
 
 /** shadeForMultiplierContour of semantic.ts, in place. */
 const shadeContour = (rgba: Uint8ClampedArray, offset: number): void => {
@@ -423,10 +414,6 @@ export const colorizeFrame = (
           unpackPeriod(word),
           // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- same length as the band
           smoothIterationOrMultiplierMagnitude[index]!,
-          // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- same length as the band
-          multiplierAngle[index]!,
-          x,
-          y,
           view,
           periodColors,
         );

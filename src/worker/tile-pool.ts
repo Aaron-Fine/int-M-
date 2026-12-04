@@ -1,5 +1,5 @@
 import { classifyRows } from '../render/classify-rows';
-import { RenderCancelledError } from '../render/render-cancelled-error';
+import { RenderCancelledError, throwIfAborted } from '../render/render-cancelled-error';
 import { orderRowBandsForDispatch, splitRowBands } from '../render/row-bands';
 import { PACKED_OUTPUT_REVISION } from '../render/packed-semantic';
 import type { RowBand } from '../render/row-bands';
@@ -43,10 +43,6 @@ export interface TilePoolOptions {
   readonly workerCount: number;
   readonly factory: () => TileWorkerHandle;
 }
-
-const throwIfAborted = (signal: AbortSignal): void => {
-  if (signal.aborted) throw new RenderCancelledError();
-};
 
 /**
  * Supervisor-owned storage for one band of the stable frame. The buffers are

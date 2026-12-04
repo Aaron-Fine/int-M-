@@ -8,9 +8,8 @@ import { classifyTriggeredOrbitInto } from './orbit-triggered';
 import type { Complex, EvidenceFlag, OrbitOptions, OrbitResult } from './types';
 import { EVIDENCE_BY_CODE, ORBIT_EVIDENCE_CODE } from './types';
 
-// Shared evidence vocabulary moved to types.ts so every classifier kernel
-// (the lag scan here and the PR 4 checkpoint schedule) writes the same
-// codes; re-exported to keep the src/domain API stable.
+// Shared evidence vocabulary lives in types.ts so every classifier kernel
+// writes the same codes; re-exported to keep the src/domain API stable.
 export { EVIDENCE_BY_CODE, ORBIT_EVIDENCE_CODE };
 
 export const DEFAULT_ORBIT_OPTIONS: OrbitOptions = Object.freeze({
@@ -25,8 +24,7 @@ export const DEFAULT_ORBIT_OPTIONS: OrbitOptions = Object.freeze({
 /**
  * History ring capacity for lags up to maxPeriod: the smallest power of two
  * holding maxPeriod + 1 points, so ring indices can be reduced with a mask
- * (the triggered kernel); the modulo-indexed kernels work with any capacity
- * of at least maxPeriod + 1.
+ * (the triggered kernel).
  */
 const ringCapacity = (maxPeriod: number): number => {
   let capacity = 2;
@@ -42,10 +40,11 @@ export class OrbitScratch {
   public historyRe: Float64Array;
   public historyIm: Float64Array;
   /**
-   * Four spill slots for the PR 4 checkpoint schedule (z and checkpoint
-   * state round-tripped across the non-inlined verifyCycleInto call so no
-   * walk-loop phi is live at that call site — the V8 phi-boxing constraint
-   * documented at classifyInto). Used by the triggered kernel's verifier call.
+   * Four spill slots: the triggered kernel round-trips z and its nearest
+   * distance across the non-inlined verifyCycleInto call so no walk-loop phi
+   * is live at that call site (the V8 phi-boxing constraint documented at
+   * classifyInto). Named for the checkpoint schedule that first used them
+   * (removed, ADR 0007).
    */
   public checkpointSpill: Float64Array;
 
@@ -72,12 +71,6 @@ export class OrbitScratch {
  * 2 attracting cycle) so the raster hot path can copy it verbatim.
  */
 export type OrbitStatusCode = 0 | 1 | 2;
-
-/**
- * Evidence flags encoded as small integers in the primitive record;
- * materializeOrbitResult maps them back to EvidenceFlag strings at the rich
- * result boundary. Defined in types.ts (shared with the checkpoint kernel).
- */
 
 /**
  * Mutable primitive record filled by classifyInto. Every field relevant to
@@ -228,8 +221,8 @@ export const resolveOrbitOptions = (options: Partial<OrbitOptions> = {}): OrbitO
       'iteration, period, and warmup options must be integers; tolerance must be positive',
     );
   }
-  // Normalized form: the optional mode/scan fields are always set, so kernel
-  // code reads plain values instead of re-applying defaults.
+  // Normalized form: every option is set, so kernel code reads plain values
+  // instead of re-applying defaults.
   // PR 5 (plan section 4): attach versioned period-policy metadata. The
   // policy describes the search, it does not drive it — classification reads
   // only the operative fields above, and an explicit policy must agree with

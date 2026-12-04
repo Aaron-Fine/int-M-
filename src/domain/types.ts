@@ -39,8 +39,7 @@ export type EvidenceFlag =
 /**
  * Evidence flags encoded as small integers in the primitive record;
  * materializeOrbitResult maps them back to EvidenceFlag strings at the rich
- * result boundary. Shared vocabulary of every classifier kernel (the lag
- * scan and the PR 4 checkpoint schedule write the same codes), so the codes
+ * result boundary. Shared vocabulary of every classifier kernel, so the codes
  * live beside the types rather than in one kernel.
  */
 export const ORBIT_EVIDENCE_CODE = Object.freeze({

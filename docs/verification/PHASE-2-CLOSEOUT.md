@@ -12,7 +12,8 @@
 - Status: **Approved 2026-11-29.** Every decision in the
   [approval](#approval) at the end of this record is filled in; the last,
   "Phase 2 performance closed", was approved on the 2026-11-29 release
-  session.
+  session. **Phase 2 as a whole was closed 2026-12-04**
+  ([Phase 2 closeout disposition](#phase-2-closeout-disposition)).
 
 Status vocabulary follows the [Phase 0/1 closeout](PHASE-0-1-CLOSEOUT.md):
 **Pass**, **Partial**, **Not met**, plus **Proposed** for a drafted decision
@@ -25,7 +26,7 @@ awaiting approval.
 | Required workstreams meet their gates in both stable browsers; every conditional experiment has a recorded accept/reject disposition    | **Partial**                                                                                                 | A, C, D pass in both browsers. **B is not met in Firefox** and is superseded for users by C (owner decision 2026-10-16; see B). Dispositions are decided below. [Required workstreams](#required-workstreams); [conditional dispositions](#conditional-workstream-dispositions).                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | The required path achieves ≥2× on declared worst hard cases and the frozen absolute latency budgets                                     | **Pass** (budgets approved 2026-10-16; every budget met in both browsers in the 2026-11-29 release session) | Hard-known cases 4.02×–11.05× (Chrome) and 10.97×–23.55× (Firefox) faster than the previous default, every BCa lower bound above 3.7×. The approved budgets are met in both browsers on the shipping build (2026-11-29, `eb231de`; [confirming release session (2026-11-29)](#confirming-release-session-2026-11-29)). The 2026-10-20 session had missed the Easy stable budget on `mi-easy-default-full` in Chrome (292.6 ms against 250 ms); it measures 195.6 ms after the analytic-path work.                                                                                                                                                                                                                                  |
 | Categorical results satisfy the high-precision oracle/holdout contract; reviewed conservative changes from legacy output are documented | **Pass**                                                                                                    | As of 2026-10-15 the default kernel was bit-identical to the reference lag scan on every frozen-corpus pixel at the shipping raster. Since 2026-10-17 that holds except the analytic period-3 and period-4 classes (ADR 0010, ADR 0013), whose every changed pixel is dd-adjudicated ([period 3](../../evidence/phase-2/2026-10-17-9c1471e-period-three-adjudication/summary.md), [period 4](../../evidence/phase-2/2026-10-17-cf414cc-period-four-adjudication/summary.md)); outside them no stratum's holdout disagreement can change; all 572 release stable-canvas hash pairs match. Conservative changes from pre-Phase-2 output are the PR 3 verifier reductions, oracle-adjudicated in `orbit-oracle-adjudication.test.ts`. |
-| If F ships, the dynamic catalog UI passes accessibility validation; otherwise the curated layer's Phase 1 validation stands             | **Pass**                                                                                                    | F shipped (ADR 0014). The `Catalog panel (MI-UX-020)` and `Catalog core (ADR 0014)` axe scenarios and `MI-PERF-008` pass in Firefox and Chromium; the full-size screen-reader check is still open (PHASE1-HOME-TEST, Accessibility step 3).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| If F ships, the dynamic catalog UI passes accessibility validation; otherwise the curated layer's Phase 1 validation stands             | **Pass**                                                                                                    | F shipped (ADR 0014). The `Catalog panel (MI-UX-020)` and `Catalog core (ADR 0014)` axe scenarios and `MI-PERF-008` pass in Firefox and Chromium; the full-size screen-reader check was not run, and the owner accepted the automated accessibility evidence without it on 2026-11-29, as in Phase 1 (PHASE1-HOME-TEST, Accessibility step 3).                                                                                                                                                                                                                                                                                                                                                                                     |
 | Mathematics, requirements, ADRs, implementation, generator, evidence, and SysML views agree                                             | **Pass**                                                                                                    | [Document agreement](#document-agreement); see also [Post-assessment notes (2026-10-17)](#post-assessment-notes-2026-10-17).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Every experiment that did not ship is recorded with its measurements and kill rationale                                                 | **Met**                                                                                                     | [Conditional dispositions](#conditional-workstream-dispositions) with the evidence in [WORKSTREAM-DISPOSITIONS.md](WORKSTREAM-DISPOSITIONS.md) and [STAGE-A-GATE-ANALYSIS.md](STAGE-A-GATE-ANALYSIS.md).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
@@ -419,3 +420,65 @@ F is still not a performance gate: this note changes no latency budget or perfor
 | Opt-in diagnostics: counters mode moved out of the ≤5% budget (A above) | Approved 2026-10-16: counters offline only, implemented                                                                                                                                         |
 | Workstream B recorded as not met in Firefox, superseded for users by C  | Approved 2026-10-16 ("Go with option 1 and record it"); follow-up dormant unless a Firefox budget is missed                                                                                     |
 | Phase 2 performance closed                                              | Approved 2026-11-29 ("Performance: approved"), on the [2026-11-29 release session](#confirming-release-session-2026-11-29)                                                                      |
+| Phase 2 closed                                                          | Closed 2026-12-04 ("I want to close Phase 2 and the testing to support that has been completed"); see the [Phase 2 closeout disposition](#phase-2-closeout-disposition)                         |
+
+## Phase 2 closeout disposition
+
+The owner closed Phase 2 on 2026-12-04. This record assesses the performance
+part of the phase; the other
+[Phase 2 — core atlas](../PLAN.md#phase-2--core-atlas) items are tracked in the
+[Phase 2 TODO](PHASE2-TODO.md), whose items 1 to 8 are done, and their
+requirements are in [REQUIREMENTS.md](REQUIREMENTS.md#phase-2-ux-requirements).
+
+| Part of Phase 2                                 | Readiness  | Disposition                                                                                                                                                                                                                      |
+| ----------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Performance (plan item "optimize the renderer") | **Closed** | Owner approval 2026-11-29 on the [2026-11-29 release session](#confirming-release-session-2026-11-29): every latency budget is met in both browsers on `eb231de`. `MI-PERF-001`…`008` are final.                                 |
+| Core atlas (the other six plan items)           | **Closed** | PHASE2-TODO items 1 to 8 are done. `MI-UX-018`…`021` are Pass; `MI-UX-018`, `019` and `020` pass on the automated accessibility evidence without a screen-reader session (owner decision 2026-11-29), as the Phase 1 record did. |
+
+The closing baseline is `main` at `6af87a1`. No source file has changed since
+the release session's commit `eb231de`; the commits after it are evidence,
+documents and ignore rules. On 2026-12-04 `6af87a1` was rechecked in a cloud
+container: formatting, lint, strict TypeScript, the catalog and fixture checks,
+the unit suite (992 tests in 107 files) and the production build pass.
+The browser suite passes in the container's Chromium 158 (97 scenarios; the
+pinned engine is 156); Firefox was not run there.
+That recheck is a regression check and is not release evidence; the release
+evidence is the headed session on the target laptop.
+
+Closing the phase leaves these recorded, none of them blocking:
+
+- **Screenshot baselines.** `MI-VER-UX-006` stays **Implemented**: the
+  colorized-buffer goldens gate the build, and the owner's review of the
+  container screenshot baselines, which are advisory and cannot fail the build
+  ([fixtures/README.md](../../fixtures/README.md#advisory-screenshots)), is not
+  recorded. The owner closed the phase with that review outstanding.
+- **Analytic-path overhead rerun.** It is a standing step before a release
+  that follows a change to the named kernel functions or a browser engine
+  upgrade (ADR 0010, amendment of 2026-10-21). Neither has occurred since the
+  last pass on `f97dd6a`, so no rerun is due
+  ([PHASE2-TODO item 0](PHASE2-TODO.md#0-worth-doing-now)).
+- **Workstream B** is not met in Firefox and is superseded for users by C
+  (owner decision 2026-10-16), so the first exit criterion above stays
+  **Partial**.
+- **Screen-reader checks** were not run in Phase 2.
+- The limits in
+  [What this record does not establish](#what-this-record-does-not-establish)
+  stand.
+
+Changes after the close are refinements and do not move the closing baseline.
+The first, from the owner's review of the screenshot baselines on 2026-12-04:
+catalog markers are one fixed size and the component-sized ring is removed,
+which leaves the `catalog-overlay` and `selected-marker` baselines stale until
+they are rewritten in the pinned container
+([fixtures/README.md](../../fixtures/README.md#advisory-screenshots)).
+
+The second, the same day, is a cleanup pass with no change to classified or
+colorized output (the golden fixtures pass unchanged): it removes duplicated
+work in the multiplier colorizer and in recolors of a cached frame, an unused
+classifier allocation per stable band, dead helpers and stale configuration
+entries. It does not touch the three functions that trigger the analytic-path
+overhead rerun, so none is due.
+
+Phase 3 remains research only
+([proof program](PHASE-3-PROOF-PROGRAM.md)); closing Phase 2 opens no Phase 3
+product work and leaves the `6,000,000×` ceiling unchanged.

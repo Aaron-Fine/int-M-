@@ -29,7 +29,6 @@
     "playwright.visual.config.ts",
     "tests/unit/**/*.ts",
     "tools/measure_cpu.ts",
-    "tools/benchmark/conjugate-mirror.ts",
     "tools/benchmark/recorder-cost.ts",
     "tools/benchmark/harness/**/*.ts",
     "tools/benchmark/run-release.ts",

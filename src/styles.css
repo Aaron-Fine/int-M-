@@ -766,15 +766,16 @@ button.nesting-trail__node:hover {
 }
 
 /* The glyph is an outline in white over a dark halo, with a faint fill, so the component it names
-   stays visible underneath and the marker never reads as a period colour. Its diameter, --glyph, is
-   the component's size on screen within 10 to 40px (markerScale); the hit box does not change. */
+   stays visible underneath and the marker never reads as a period colour. It is one size
+   whatever the component's size on screen, so a marker points at its component and never outlines
+   it (owner review, 2026-12-04). */
 .catalog-marker__dot {
   position: absolute;
   top: 50%;
   left: 50%;
   display: block;
-  width: var(--glyph, 1.5rem);
-  height: var(--glyph, 1.5rem);
+  width: 0.75rem;
+  height: 0.75rem;
   overflow: visible;
   transform: translate(-50%, -50%);
 }
@@ -793,26 +794,6 @@ button.nesting-trail__node:hover {
   stroke-width: 1.75;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
-}
-
-/* A satellite larger than its glyph on screen: a thin ring of its estimated diameter. */
-.catalog-marker__ring {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: var(--ring);
-  height: var(--ring);
-  pointer-events: none;
-  border: 1.5px solid rgb(255 255 255 / 72%);
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 1px rgb(6 9 10 / 45%),
-    inset 0 0 0 1px rgb(6 9 10 / 45%);
-  transform: translate(-50%, -50%);
-}
-
-.catalog-marker--selected .catalog-marker__ring {
-  border-color: var(--accent);
 }
 
 .catalog-marker:hover .catalog-marker__shape,
@@ -905,10 +886,6 @@ button.nesting-trail__node:hover {
   transform: translateY(-50%);
 }
 
-.catalog-marker--period-4 .catalog-marker__label {
-  display: none;
-}
-
 .explorer--expanded-labels .catalog-marker__label,
 .catalog-marker--selected .catalog-marker__label,
 .catalog-marker:hover .catalog-marker__label,
@@ -928,11 +905,11 @@ button.nesting-trail__node:hover {
 }
 
 .catalog-marker--period-4 .catalog-marker__label {
-  left: calc(var(--p4-hit) / 2 + 23.6px);
+  left: calc(var(--p4-hit) / 2 + 1.475rem);
 }
 
 .catalog-marker--period-4.catalog-marker--left-facing .catalog-marker__label {
-  right: calc(var(--p4-hit) / 2 + 23.6px);
+  right: calc(var(--p4-hit) / 2 + 1.475rem);
   left: auto;
 }
 

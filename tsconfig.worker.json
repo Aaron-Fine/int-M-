@@ -21,11 +21,5 @@
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true
   },
-  "include": [
-    "src/vite-env.d.ts",
-    "src/worker/**/*.ts",
-    "src/math/**/*.ts",
-    "src/protocol/**/*.ts",
-    "tests/unit/worker/**/*.ts"
-  ]
+  "include": ["src/vite-env.d.ts", "src/worker/**/*.ts", "tests/unit/worker/**/*.ts"]
 }

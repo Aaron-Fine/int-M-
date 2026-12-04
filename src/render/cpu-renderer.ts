@@ -4,13 +4,14 @@ import {
   validateRasterSize,
   type Complex,
   type OrbitResult,
+  type PeriodKey,
   type RenderQuality,
   type SemanticView,
 } from '../domain';
 import { classifyRows } from './classify-rows';
 import { COARSE_BASE_ITERATIONS } from './coarse-budget';
 import { colorizeFrame, periodHistogram, validIsolatedPeriod } from './colorize';
-import { RenderCancelledError } from './render-cancelled-error';
+import { RenderCancelledError, throwIfAborted } from './render-cancelled-error';
 import {
   resolveRenderQuality,
   type DynamicsRenderRequest,
@@ -25,10 +26,20 @@ import {
 
 export { RenderCancelledError };
 
-const throwIfAborted = (signal: AbortSignal): void => {
-  if (signal.aborted) {
-    throw new RenderCancelledError();
+/**
+ * The period key of a frame, a pure function of its pixels: a recolor of the
+ * same frame (legend isolation or outline, a replay) reuses it instead of
+ * counting every pixel again.
+ */
+const periodKeys = new WeakMap<SemanticFrame, PeriodKey>();
+
+const periodKeyOf = (frame: SemanticFrame): PeriodKey => {
+  let key = periodKeys.get(frame);
+  if (key === undefined) {
+    key = buildPeriodKey(periodHistogram(frame));
+    periodKeys.set(frame, key);
   }
+  return key;
 };
 
 const classifyFull = async (
@@ -115,7 +126,7 @@ export class CpuRenderer implements Renderer {
   ): RasterFrame {
     // The period view ranks this frame's own histogram (PLAN §8, Q1), so a
     // recolor of a cached frame reproduces the key without reclassifying.
-    const periodKey = view === 'period' ? buildPeriodKey(periodHistogram(frame)) : undefined;
+    const periodKey = view === 'period' ? periodKeyOf(frame) : undefined;
     const isolated = periodKey === undefined ? undefined : validIsolatedPeriod(isolatedPeriod);
     const outlined = periodKey === undefined ? undefined : validIsolatedPeriod(outlinedPeriod);
     const rgba = colorizeFrame(frame, view, periodKey, isolated, outlined);

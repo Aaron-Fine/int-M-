@@ -18,6 +18,8 @@ export default tseslint.config(
       'proof/.lake/',
       '.remember/',
       '.claude/worktrees/',
+      '.worktrees/',
+      '.superpowers/',
       // Frozen exploratory spike scripts (directional record, see their README).
       'poc/performance/h-p3p4/',
     ],
