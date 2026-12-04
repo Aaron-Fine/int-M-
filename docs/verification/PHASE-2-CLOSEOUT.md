@@ -472,6 +472,13 @@ which leaves the `catalog-overlay` and `selected-marker` baselines stale until
 they are rewritten in the pinned container
 ([fixtures/README.md](../../fixtures/README.md#advisory-screenshots)).
 
+The second, the same day, is a cleanup pass with no change to classified or
+colorized output (the golden fixtures pass unchanged): it removes duplicated
+work in the multiplier colorizer and in recolors of a cached frame, an unused
+classifier allocation per stable band, dead helpers and stale configuration
+entries. It does not touch the three functions that trigger the analytic-path
+overhead rerun, so none is due.
+
 Phase 3 remains research only
 ([proof program](PHASE-3-PROOF-PROGRAM.md)); closing Phase 2 opens no Phase 3
 product work and leaves the `6,000,000×` ceiling unchanged.

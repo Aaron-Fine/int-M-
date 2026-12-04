@@ -12,10 +12,10 @@ import { rayModulus, type AngledAddressStep } from './schema';
 /** True when numerator / (2^period − 1) has exact period `period` under doubling. */
 export const hasExactRayPeriod = (numerator: number, period: number): boolean => {
   const modulus = rayModulus(period);
-  return Array.from({ length: period - 1 }, (_, index) => index + 1)
-    .filter((divisor) => period % divisor === 0)
-    .map(rayModulus)
-    .every((divisorModulus) => (numerator * divisorModulus) % modulus !== 0);
+  for (let divisor = 1; divisor < period; divisor += 1) {
+    if (period % divisor === 0 && (numerator * rayModulus(divisor)) % modulus === 0) return false;
+  }
+  return true;
 };
 
 /** ν_1 … ν_p of θ = numerator / (2^p − 1): '1' inside (θ/2, (θ+1)/2), '0' outside, '*' on it. */

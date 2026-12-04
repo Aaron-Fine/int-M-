@@ -11,15 +11,6 @@ import type { Complex } from './types';
  * an object on every iteration (see classifyInto in ./orbit.ts).
  */
 
-export const complexMagnitudeSquared = (value: Complex): number =>
-  value.re * value.re + value.im * value.im;
-
-export const complexDistanceSquared = (left: Complex, right: Complex): number => {
-  const re = left.re - right.re;
-  const im = left.im - right.im;
-  return re * re + im * im;
-};
-
 export const complexMultiply = (left: Complex, right: Complex): Complex => ({
   re: left.re * right.re - left.im * right.im,
   im: left.re * right.im + left.im * right.re,

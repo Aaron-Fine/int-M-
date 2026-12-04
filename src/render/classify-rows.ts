@@ -8,18 +8,12 @@ import {
   type RenderQuality,
   type ViewportTransform,
 } from '../domain';
-import { RenderCancelledError } from './render-cancelled-error';
+import { throwIfAborted } from './render-cancelled-error';
 import { TriggeredRowKernel } from './triggered-rows';
 import { packStatusPeriod } from './packed-semantic';
 import type { DynamicsRenderRequest, SemanticBand, SemanticStageTiming } from './renderer';
 import { shouldYieldToEventLoop, yieldMaskForQuality } from './yield-policy';
 import { defaultRowYieldScheduler } from './yield-scheduler';
-
-const throwIfAborted = (signal: AbortSignal): void => {
-  if (signal.aborted) {
-    throw new RenderCancelledError();
-  }
-};
 
 const nowMs = (): number => performance.now();
 
@@ -173,11 +167,17 @@ export async function classifyRows(
     maxIterations: quality.maxIterations,
     maxPeriod: quality.maxPeriod,
   };
-  const classifier = new OrbitClassifier(orbitOptions, new OrbitScratch(quality.maxPeriod));
+  // Stable bands (stride 1) use the row kernel; coarse bands the scalar classifier.
   const rowKernel = stride === 1 ? new TriggeredRowKernel(orbitOptions) : undefined;
+  const scalar =
+    rowKernel === undefined
+      ? {
+          classifier: new OrbitClassifier(orbitOptions, new OrbitScratch(quality.maxPeriod)),
+          sample: createOrbitSample(),
+        }
+      : undefined;
   // Per-band working state: the classification loop below allocates nothing
   // per pixel (plan workstream B) — scalars in, band channels out.
-  const sample = createOrbitSample();
   const viewportTransform = createViewportTransform(request.viewport, request.size);
   // Prepared coordinates: real parts once per column, one imaginary value per
   // sampled row (bit-identical to the per-pixel viewport transform).
@@ -199,10 +199,10 @@ export async function classifyRows(
         band,
         (y - y0) * width,
       );
-    } else {
+    } else if (scalar !== undefined) {
       classifyRowInto(
-        classifier,
-        sample,
+        scalar.classifier,
+        scalar.sample,
         band,
         { width, height: request.size.height, y0, y1, y, stride },
         viewportTransform,

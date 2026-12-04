@@ -668,7 +668,6 @@ export function mountApplication(host: HTMLElement): () => void {
 
   function updateCoordinateReadout(): void {
     magnification.value = formatMagnification(state.viewport.spanY);
-    magnification.textContent = magnification.value;
     centerCoordinates.textContent = `center ${formatCoordinate(
       state.viewport.center.re,
     )} ${state.viewport.center.im < 0 ? '−' : '+'} ${formatCoordinate(
@@ -986,10 +985,9 @@ export function mountApplication(host: HTMLElement): () => void {
     } else {
       delete state.selectedCatalogId;
     }
-    inspector.loading(formattedSelectedPoint(complexPoint), component);
-    selectedPointStatus.textContent = `Selected point c = ${formattedSelectedPoint(
-      complexPoint,
-    )}. Computing evidence.`;
+    const coordinate = formattedSelectedPoint(complexPoint);
+    inspector.loading(coordinate, component);
+    selectedPointStatus.textContent = `Selected point c = ${coordinate}. Computing evidence.`;
     state.requestId += 1;
     state.activeInspectionRequestId = state.requestId;
     // A new selection supersedes a child the lens was still locating.
@@ -1267,7 +1265,7 @@ export function mountApplication(host: HTMLElement): () => void {
     const plan = planMarkers({
       index: catalogIndex,
       // The frame on screen, so markers stay registered to the image until a new one arrives.
-      viewport: state.presentedViewport ?? state.viewport,
+      viewport: shownViewport,
       width: Math.max(1, Math.round(rect.width)),
       height: Math.max(1, Math.round(rect.height)),
       remPx: remPx(),
@@ -1287,13 +1285,21 @@ export function mountApplication(host: HTMLElement): () => void {
       marker.classList.toggle('catalog-marker--label-hidden', !planned.labelVisible);
       marker.style.left = `${planned.x * 100}%`;
       marker.style.top = `${planned.y * 100}%`;
+      const selected = component.id === state.selectedCatalogId;
+      marker.classList.toggle('catalog-marker--selected', selected);
+      if (selected) {
+        marker.setAttribute('aria-current', 'true');
+      } else {
+        marker.removeAttribute('aria-current');
+      }
       visible.push(marker);
     }
+    const shown = new Set<Element>(visible);
     for (const [id, marker] of catalogMarkers) {
-      if (!visible.includes(marker)) catalogMarkers.delete(id);
+      if (!shown.has(marker)) catalogMarkers.delete(id);
     }
     for (const child of [...catalogOverlay.children]) {
-      if (!visible.includes(child as HTMLButtonElement)) child.remove();
+      if (!shown.has(child)) child.remove();
     }
     let cursor = catalogOverlay.firstElementChild;
     for (const marker of visible) {
@@ -1301,15 +1307,6 @@ export function mountApplication(host: HTMLElement): () => void {
         cursor = cursor.nextElementSibling;
       } else {
         catalogOverlay.insertBefore(marker, cursor);
-      }
-    }
-    for (const marker of catalogOverlay.querySelectorAll<HTMLButtonElement>('.catalog-marker')) {
-      const selected = marker.dataset['catalogId'] === state.selectedCatalogId;
-      marker.classList.toggle('catalog-marker--selected', selected);
-      if (selected) {
-        marker.setAttribute('aria-current', 'true');
-      } else {
-        marker.removeAttribute('aria-current');
       }
     }
   }
@@ -1505,6 +1502,7 @@ export function mountApplication(host: HTMLElement): () => void {
       sy * size.height * 0.1,
     );
     scheduleRender();
+    updateCoordinateReadout();
   }
 
   renderCanvas.addEventListener('keydown', (event) => {
@@ -1540,7 +1538,6 @@ export function mountApplication(host: HTMLElement): () => void {
         return;
     }
     event.preventDefault();
-    updateCoordinateReadout();
   });
 
   function handleWorkerMessage(message: WorkerToMainMessage): void {
@@ -1548,18 +1545,18 @@ export function mountApplication(host: HTMLElement): () => void {
       case 'frame':
         presentFrame(message);
         break;
-      case 'inspection':
+      case 'inspection': {
         if (message.requestId !== state.activeInspectionRequestId) break;
+        const coordinate = formattedSelectedPoint(message.result.point);
         inspector.show(
           message.result,
           lookupCatalog(state.selectedCatalogId),
           currentQualityProfile(),
-          formattedSelectedPoint(message.result.point),
+          coordinate,
         );
-        selectedPointStatus.textContent = `Selected point c = ${formattedSelectedPoint(
-          message.result.point,
-        )}. Outcome: ${message.result.orbit.status.replace('-', ' ')}.`;
+        selectedPointStatus.textContent = `Selected point c = ${coordinate}. Outcome: ${message.result.orbit.status.replace('-', ' ')}.`;
         break;
+      }
       case 'portrait':
         if (message.requestId !== state.activeInspectionRequestId) break;
         inspector.showPortrait(message.portrait);

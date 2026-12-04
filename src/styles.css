@@ -886,10 +886,6 @@ button.nesting-trail__node:hover {
   transform: translateY(-50%);
 }
 
-.catalog-marker--period-4 .catalog-marker__label {
-  display: none;
-}
-
 .explorer--expanded-labels .catalog-marker__label,
 .catalog-marker--selected .catalog-marker__label,
 .catalog-marker:hover .catalog-marker__label,
@@ -909,11 +905,11 @@ button.nesting-trail__node:hover {
 }
 
 .catalog-marker--period-4 .catalog-marker__label {
-  left: calc(var(--p4-hit) / 2 + 23.6px);
+  left: calc(var(--p4-hit) / 2 + 1.475rem);
 }
 
 .catalog-marker--period-4.catalog-marker--left-facing .catalog-marker__label {
-  right: calc(var(--p4-hit) / 2 + 23.6px);
+  right: calc(var(--p4-hit) / 2 + 1.475rem);
   left: auto;
 }
 

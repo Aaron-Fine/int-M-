@@ -48,7 +48,6 @@ export {
   TRIGGERED_SCAN_INTERVAL_FIRST,
   TRIGGERED_SCAN_INTERVAL_MAX,
 } from './orbit-triggered';
-export { PERIOD_BUCKET_COUNT, PERIOD_BUCKET_LABELS, periodBucketIndex } from './period-buckets';
 export {
   defaultPeriodPolicyFor,
   deriveOpportunisticMaxPeriod,
