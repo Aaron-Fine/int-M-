@@ -1969,14 +1969,14 @@ button.nesting-trail__node:hover {
 
 @media (forced-colors: active) {
   .identity__mark,
-  .status__indicator,
-  .catalog-marker__dot {
+  .status__indicator {
     border-color: CanvasText;
     forced-color-adjust: auto;
   }
 
-  .status__indicator,
-  .catalog-marker__dot {
+  /* The marker glyph is an SVG outline over a dark halo and keeps its own colours, so its period
+     shape stays readable; a CanvasText background would turn every glyph into the same square. */
+  .status__indicator {
     background: CanvasText;
   }
 

@@ -1,0 +1,5 @@
+/* The evidence shot only: at 1280 by 800 the side panel scrolls on its own and clips the card,
+   so the shot would be the visible slice over blank space. Unclipped, it is the whole card. */
+.side-panel {
+  overflow: visible !important;
+}

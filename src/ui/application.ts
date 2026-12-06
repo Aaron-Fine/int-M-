@@ -666,7 +666,8 @@ export function mountApplication(host: HTMLElement): () => void {
     }
   }
 
-  function updateCoordinateReadout(): void {
+  /** `size` is the render size when the caller already measured it (the pointer-move path). */
+  function updateCoordinateReadout(size?: { width: number; height: number }): void {
     magnification.value = formatMagnification(state.viewport.spanY);
     centerCoordinates.textContent = `center ${formatCoordinate(
       state.viewport.center.re,
@@ -681,7 +682,7 @@ export function mountApplication(host: HTMLElement): () => void {
       DEFAULT_VIEWPORT.spanY / state.viewport.spanY >= LABEL_MAGNIFICATION_THRESHOLD &&
         remPx() <= 22,
     );
-    updateSelectedPointMarker();
+    updateSelectedPointMarker(size);
   }
 
   function formattedSelectedPoint(point: Complex): string {
@@ -691,12 +692,11 @@ export function mountApplication(host: HTMLElement): () => void {
     } ${formatCoordinateForViewport(Math.abs(point.im), state.viewport.spanY, size.height)}i`;
   }
 
-  function updateSelectedPointMarker(): void {
+  function updateSelectedPointMarker(size = dimensions()): void {
     if (!state.selectedPoint) {
       selectedPointMarker.hidden = true;
       return;
     }
-    const size = dimensions();
     const point = complexToPixel(state.viewport, size, state.selectedPoint);
     const visible = point.x >= 0 && point.x <= size.width && point.y >= 0 && point.y <= size.height;
     selectedPointMarker.hidden = !visible;
@@ -719,8 +719,10 @@ export function mountApplication(host: HTMLElement): () => void {
     catalogOverlay.style.removeProperty('transform-origin');
   }
 
-  function dimensions(): { width: number; height: number } {
-    const rect = canvasStack.getBoundingClientRect();
+  function dimensions(rect = canvasStack.getBoundingClientRect()): {
+    width: number;
+    height: number;
+  } {
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.25);
     const scale = Math.min(
       pixelRatio,
@@ -906,8 +908,10 @@ export function mountApplication(host: HTMLElement): () => void {
     scheduleRender(true);
   }
 
-  function canvasPoint(event: PointerEvent | WheelEvent): CanvasPoint {
-    const rect = canvasStack.getBoundingClientRect();
+  function canvasPoint(
+    event: PointerEvent | WheelEvent,
+    rect = canvasStack.getBoundingClientRect(),
+  ): CanvasPoint {
     return {
       x: Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)),
       y: Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)),
@@ -1406,9 +1410,10 @@ export function mountApplication(host: HTMLElement): () => void {
 
   renderCanvas.addEventListener('pointermove', (event) => {
     if (pointerSession?.pointerId !== event.pointerId) return;
-    const latest = canvasPoint(event);
-    pointerSession.latest = latest;
+    // One layout read per event: the stack's box does not move while the canvas is translated.
     const rect = canvasStack.getBoundingClientRect();
+    const latest = canvasPoint(event, rect);
+    pointerSession.latest = latest;
     const dxCss = (latest.x - pointerSession.origin.x) * rect.width;
     const dyCss = (latest.y - pointerSession.origin.y) * rect.height;
     if (Math.hypot(dxCss, dyCss) > 3) state.dragging = true;
@@ -1416,7 +1421,7 @@ export function mountApplication(host: HTMLElement): () => void {
     if (pointerSession.kind === 'region') {
       updateZoomSelection(pointerSession.origin, latest);
     } else {
-      const size = dimensions();
+      const size = dimensions(rect);
       applyPresentationPreview(`translate3d(${dxCss}px, ${dyCss}px, 0)`);
       if (!pointerSession.feedbackMarked) {
         performance.mark('mi:interaction-feedback');
@@ -1428,7 +1433,7 @@ export function mountApplication(host: HTMLElement): () => void {
         dxCss * (size.width / rect.width),
         dyCss * (size.height / rect.height),
       );
-      updateCoordinateReadout();
+      updateCoordinateReadout(size);
     }
   });
 

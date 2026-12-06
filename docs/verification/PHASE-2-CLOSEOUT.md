@@ -469,7 +469,10 @@ Changes after the close are refinements and do not move the closing baseline.
 The first, from the owner's review of the screenshot baselines on 2026-12-04:
 catalog markers are one fixed size and the component-sized ring is removed,
 which leaves the `catalog-overlay` and `selected-marker` baselines stale until
-they are rewritten in the pinned container
+they are rewritten in the pinned container. The evidence shot now captures the
+whole card, so `selected-marker-evidence` is stale too. Under forced colours
+the marker glyph no longer turns into a solid square, so its period shape stays
+readable
 ([fixtures/README.md](../../fixtures/README.md#advisory-screenshots)).
 
 The second, the same day, is a cleanup pass with no change to classified or
