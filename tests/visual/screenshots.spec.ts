@@ -13,6 +13,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const VOLATILE = path.join(import.meta.dirname, 'volatile.css');
 const RASTER_ONLY = path.join(import.meta.dirname, 'raster-only.css');
+const UNCLIPPED_PANEL = path.join(import.meta.dirname, 'unclipped-panel.css');
 
 /** Opens `url`, closes the first-use guide and waits for the stable frame. */
 const openSettled = async (page: Page, url: string): Promise<void> => {
@@ -70,5 +71,8 @@ test('UI state: a selected catalog marker and its evidence', async ({ page }) =>
   await expect(page.locator('#explorer')).toHaveScreenshot('selected-marker.png', {
     stylePath: VOLATILE,
   });
-  await expect(evidence).toHaveScreenshot('selected-marker-evidence.png', { stylePath: VOLATILE });
+  // The whole card: unclipped, not the slice its scrolling side panel shows.
+  await expect(evidence).toHaveScreenshot('selected-marker-evidence.png', {
+    stylePath: [VOLATILE, UNCLIPPED_PANEL],
+  });
 });

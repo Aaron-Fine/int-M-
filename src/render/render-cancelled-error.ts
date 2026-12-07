@@ -4,3 +4,7 @@ export class RenderCancelledError extends Error {
     this.name = 'RenderCancelledError';
   }
 }
+
+export const throwIfAborted = (signal: AbortSignal): void => {
+  if (signal.aborted) throw new RenderCancelledError();
+};

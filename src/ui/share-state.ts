@@ -37,7 +37,7 @@ export const SHARE_KEYS = ['v', 'c', 's', 'view', 'q', 'sel'] as const;
 export const MAX_DECIMAL_LENGTH = 400;
 
 /** Strict decimal: optional sign, digits with optional fraction, optional exponent. */
-const DECIMAL_PATTERN = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+export const DECIMAL_PATTERN = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 
 /** A version string short and plain enough to repeat back in a notice. */
 const PRINTABLE_VERSION_PATTERN = /^\d{1,4}$/;

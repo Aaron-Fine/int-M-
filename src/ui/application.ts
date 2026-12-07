@@ -666,9 +666,9 @@ export function mountApplication(host: HTMLElement): () => void {
     }
   }
 
-  function updateCoordinateReadout(): void {
+  /** `size` is the render size when the caller already measured it (the pointer-move path). */
+  function updateCoordinateReadout(size?: { width: number; height: number }): void {
     magnification.value = formatMagnification(state.viewport.spanY);
-    magnification.textContent = magnification.value;
     centerCoordinates.textContent = `center ${formatCoordinate(
       state.viewport.center.re,
     )} ${state.viewport.center.im < 0 ? '−' : '+'} ${formatCoordinate(
@@ -682,7 +682,7 @@ export function mountApplication(host: HTMLElement): () => void {
       DEFAULT_VIEWPORT.spanY / state.viewport.spanY >= LABEL_MAGNIFICATION_THRESHOLD &&
         remPx() <= 22,
     );
-    updateSelectedPointMarker();
+    updateSelectedPointMarker(size);
   }
 
   function formattedSelectedPoint(point: Complex): string {
@@ -692,12 +692,11 @@ export function mountApplication(host: HTMLElement): () => void {
     } ${formatCoordinateForViewport(Math.abs(point.im), state.viewport.spanY, size.height)}i`;
   }
 
-  function updateSelectedPointMarker(): void {
+  function updateSelectedPointMarker(size = dimensions()): void {
     if (!state.selectedPoint) {
       selectedPointMarker.hidden = true;
       return;
     }
-    const size = dimensions();
     const point = complexToPixel(state.viewport, size, state.selectedPoint);
     const visible = point.x >= 0 && point.x <= size.width && point.y >= 0 && point.y <= size.height;
     selectedPointMarker.hidden = !visible;
@@ -720,8 +719,10 @@ export function mountApplication(host: HTMLElement): () => void {
     catalogOverlay.style.removeProperty('transform-origin');
   }
 
-  function dimensions(): { width: number; height: number } {
-    const rect = canvasStack.getBoundingClientRect();
+  function dimensions(rect = canvasStack.getBoundingClientRect()): {
+    width: number;
+    height: number;
+  } {
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.25);
     const scale = Math.min(
       pixelRatio,
@@ -907,8 +908,10 @@ export function mountApplication(host: HTMLElement): () => void {
     scheduleRender(true);
   }
 
-  function canvasPoint(event: PointerEvent | WheelEvent): CanvasPoint {
-    const rect = canvasStack.getBoundingClientRect();
+  function canvasPoint(
+    event: PointerEvent | WheelEvent,
+    rect = canvasStack.getBoundingClientRect(),
+  ): CanvasPoint {
     return {
       x: Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)),
       y: Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)),
@@ -986,10 +989,9 @@ export function mountApplication(host: HTMLElement): () => void {
     } else {
       delete state.selectedCatalogId;
     }
-    inspector.loading(formattedSelectedPoint(complexPoint), component);
-    selectedPointStatus.textContent = `Selected point c = ${formattedSelectedPoint(
-      complexPoint,
-    )}. Computing evidence.`;
+    const coordinate = formattedSelectedPoint(complexPoint);
+    inspector.loading(coordinate, component);
+    selectedPointStatus.textContent = `Selected point c = ${coordinate}. Computing evidence.`;
     state.requestId += 1;
     state.activeInspectionRequestId = state.requestId;
     // A new selection supersedes a child the lens was still locating.
@@ -1184,23 +1186,6 @@ export function mountApplication(host: HTMLElement): () => void {
     return circle;
   }
 
-  /** A thin ring of the component's estimated diameter, once it outgrows its glyph. */
-  function setMarkerRing(marker: HTMLButtonElement, ringPx: number | undefined): void {
-    let ring = marker.querySelector<HTMLElement>('.catalog-marker__ring');
-    if (ringPx === undefined) {
-      ring?.remove();
-      return;
-    }
-    if (ring === null) {
-      ring = element('span', {
-        className: 'catalog-marker__ring',
-        attributes: { 'aria-hidden': 'true' },
-      });
-      marker.prepend(ring);
-    }
-    ring.style.setProperty('--ring', `${ringPx.toFixed(1)}px`);
-  }
-
   function createCatalogMarker(component: CatalogComponent): HTMLButtonElement {
     const marker = button('', {
       className: `catalog-marker catalog-marker--period-${component.period}`,
@@ -1284,7 +1269,7 @@ export function mountApplication(host: HTMLElement): () => void {
     const plan = planMarkers({
       index: catalogIndex,
       // The frame on screen, so markers stay registered to the image until a new one arrives.
-      viewport: state.presentedViewport ?? state.viewport,
+      viewport: shownViewport,
       width: Math.max(1, Math.round(rect.width)),
       height: Math.max(1, Math.round(rect.height)),
       remPx: remPx(),
@@ -1304,15 +1289,21 @@ export function mountApplication(host: HTMLElement): () => void {
       marker.classList.toggle('catalog-marker--label-hidden', !planned.labelVisible);
       marker.style.left = `${planned.x * 100}%`;
       marker.style.top = `${planned.y * 100}%`;
-      marker.style.setProperty('--glyph', `${planned.scale.glyphPx.toFixed(1)}px`);
-      setMarkerRing(marker, planned.scale.ringPx);
+      const selected = component.id === state.selectedCatalogId;
+      marker.classList.toggle('catalog-marker--selected', selected);
+      if (selected) {
+        marker.setAttribute('aria-current', 'true');
+      } else {
+        marker.removeAttribute('aria-current');
+      }
       visible.push(marker);
     }
+    const shown = new Set<Element>(visible);
     for (const [id, marker] of catalogMarkers) {
-      if (!visible.includes(marker)) catalogMarkers.delete(id);
+      if (!shown.has(marker)) catalogMarkers.delete(id);
     }
     for (const child of [...catalogOverlay.children]) {
-      if (!visible.includes(child as HTMLButtonElement)) child.remove();
+      if (!shown.has(child)) child.remove();
     }
     let cursor = catalogOverlay.firstElementChild;
     for (const marker of visible) {
@@ -1320,15 +1311,6 @@ export function mountApplication(host: HTMLElement): () => void {
         cursor = cursor.nextElementSibling;
       } else {
         catalogOverlay.insertBefore(marker, cursor);
-      }
-    }
-    for (const marker of catalogOverlay.querySelectorAll<HTMLButtonElement>('.catalog-marker')) {
-      const selected = marker.dataset['catalogId'] === state.selectedCatalogId;
-      marker.classList.toggle('catalog-marker--selected', selected);
-      if (selected) {
-        marker.setAttribute('aria-current', 'true');
-      } else {
-        marker.removeAttribute('aria-current');
       }
     }
   }
@@ -1428,9 +1410,10 @@ export function mountApplication(host: HTMLElement): () => void {
 
   renderCanvas.addEventListener('pointermove', (event) => {
     if (pointerSession?.pointerId !== event.pointerId) return;
-    const latest = canvasPoint(event);
-    pointerSession.latest = latest;
+    // One layout read per event: the stack's box does not move while the canvas is translated.
     const rect = canvasStack.getBoundingClientRect();
+    const latest = canvasPoint(event, rect);
+    pointerSession.latest = latest;
     const dxCss = (latest.x - pointerSession.origin.x) * rect.width;
     const dyCss = (latest.y - pointerSession.origin.y) * rect.height;
     if (Math.hypot(dxCss, dyCss) > 3) state.dragging = true;
@@ -1438,7 +1421,7 @@ export function mountApplication(host: HTMLElement): () => void {
     if (pointerSession.kind === 'region') {
       updateZoomSelection(pointerSession.origin, latest);
     } else {
-      const size = dimensions();
+      const size = dimensions(rect);
       applyPresentationPreview(`translate3d(${dxCss}px, ${dyCss}px, 0)`);
       if (!pointerSession.feedbackMarked) {
         performance.mark('mi:interaction-feedback');
@@ -1450,7 +1433,7 @@ export function mountApplication(host: HTMLElement): () => void {
         dxCss * (size.width / rect.width),
         dyCss * (size.height / rect.height),
       );
-      updateCoordinateReadout();
+      updateCoordinateReadout(size);
     }
   });
 
@@ -1524,6 +1507,7 @@ export function mountApplication(host: HTMLElement): () => void {
       sy * size.height * 0.1,
     );
     scheduleRender();
+    updateCoordinateReadout();
   }
 
   renderCanvas.addEventListener('keydown', (event) => {
@@ -1559,7 +1543,6 @@ export function mountApplication(host: HTMLElement): () => void {
         return;
     }
     event.preventDefault();
-    updateCoordinateReadout();
   });
 
   function handleWorkerMessage(message: WorkerToMainMessage): void {
@@ -1567,18 +1550,18 @@ export function mountApplication(host: HTMLElement): () => void {
       case 'frame':
         presentFrame(message);
         break;
-      case 'inspection':
+      case 'inspection': {
         if (message.requestId !== state.activeInspectionRequestId) break;
+        const coordinate = formattedSelectedPoint(message.result.point);
         inspector.show(
           message.result,
           lookupCatalog(state.selectedCatalogId),
           currentQualityProfile(),
-          formattedSelectedPoint(message.result.point),
+          coordinate,
         );
-        selectedPointStatus.textContent = `Selected point c = ${formattedSelectedPoint(
-          message.result.point,
-        )}. Outcome: ${message.result.orbit.status.replace('-', ' ')}.`;
+        selectedPointStatus.textContent = `Selected point c = ${coordinate}. Outcome: ${message.result.orbit.status.replace('-', ' ')}.`;
         break;
+      }
       case 'portrait':
         if (message.requestId !== state.activeInspectionRequestId) break;
         inspector.showPortrait(message.portrait);
