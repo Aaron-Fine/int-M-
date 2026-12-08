@@ -41,6 +41,7 @@ export {
   OrbitClassifier,
   resolveOrbitOptions,
   OrbitScratch,
+  ringCapacity,
 } from './orbit';
 export type { OrbitSample, OrbitStatusCode } from './orbit';
 export {

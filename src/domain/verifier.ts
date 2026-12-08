@@ -20,9 +20,10 @@
  * ambiguous and never classifies. Non-finite anything is rejected, never
  * attracting; unresolved is the honest answer at ambiguity.
  *
- * The thresholds are versioned policy, not tuning knobs. Candidate sources
- * arrive in PR 4+; this module freezes acceptance first (plan section 11,
- * PR 3: "Freeze candidate acceptance before adding candidate sources").
+ * The thresholds are versioned policy, not tuning knobs. This module froze
+ * acceptance before any candidate source was added (plan section 11, PR 3:
+ * "Freeze candidate acceptance before adding candidate sources"); every
+ * source since, analytic or the triggered scan, accepts through it.
  */
 
 /**
@@ -33,7 +34,7 @@
  * - tauAccept: the legacy candidate tolerance,
  *   src/domain/orbit.ts DEFAULT_ORBIT_OPTIONS.cycleTolerance = 1e-10.
  * - closureRelaxation: the legacy forward-closure allowance of 100x linear
- *   error (orbit.ts closureToleranceSquared), applied to the acceptance
+ *   error (the former orbit.ts closureToleranceSquared), applied to the acceptance
  *   bound. With the default options the scaled acceptance bound
  *   (tauAccept * closureRelaxation = 1e-8, scale-aware) equals the legacy
  *   absolute forward-closure bound at unit scale.
@@ -45,7 +46,9 @@
  *   rather than marginally accepted. PoC policy choice.
  *
  * - tauCandidate: the permissive scale-aware PROPOSAL threshold of the PR 4
- *   checkpoint schedule (plan section 4; PoC policy value 1e-8, kept). A
+ *   checkpoint schedule (plan section 4; PoC policy value 1e-8). Nothing
+ *   reads it since that schedule was removed (ADR 0007); it stays in the
+ *   frozen policy object for a future proposal source. A
  *   proximity hit at tauCandidate only proposes (lag, cycle point) to
  *   verifyCycleInto — it never accepts, so the acceptance policy above is
  *   untouched and VERIFIER_REVISION is unchanged. Requirement:

@@ -21,8 +21,8 @@ import type { EvidenceFlag } from './types';
  * PR 5 ships the vocabulary, the versioned per-profile values, and the
  * display language. It implements no candidate sources: the classification
  * core still runs exactly one systematic lag scan, so no code path reads
- * `opportunisticMaxPeriod` yet. PR 4 (checkpoint candidates) owns the first
- * candidate source and the first consumer; the policy is designed so that
+ * `opportunisticMaxPeriod` yet. The PR 4 checkpoint candidates were to be the
+ * first consumer and were removed (ADR 0007); the policy is designed so that
  * raising the opportunistic ceiling cannot alter `maxIterations`, the
  * systematic scan, or any acceptance threshold (pinned by
  * tests/unit/domain/period-policy.test.ts, invariant 8 section).
@@ -54,11 +54,12 @@ import type { EvidenceFlag } from './types';
  * - 'fallback'  — the classifyInto lag scan. The scan is today's ONLY
  *   non-analytic proposal mechanism: it is the systematic search itself,
  *   and in the plan's vocabulary it is the fallback path — the full-lag
- *   detector that schedule-based candidates (PR 4 checkpoint) will fall
- *   back to at exhaustion and that runs alone until such sources ship.
+ *   detector that schedule-based candidates would fall back to at
+ *   exhaustion, and it runs alone (the PR 4 checkpoint schedule that would
+ *   have preceded it was removed, ADR 0007).
  *   Mapping the scan to 'fallback' is the honest choice: it is not a
  *   candidate source, and renaming it would overstate today's plumbing.
- * - 'checkpoint' / 'catalog' / 'chart' / 'algebraic' — reserved for PR 4+
+ * - 'checkpoint' / 'catalog' / 'chart' / 'algebraic' — reserved for future
  *   candidate sources (checkpoint schedule; loaded catalog/patch or session
  *   atlas; local chart/DE-style predictor; low-period algebraic relation).
  *   No src/ path emits them yet.
@@ -128,8 +129,8 @@ export const PERIOD_POLICY_REVISION = 'period-policy-1.0.0';
  * Opportunistic-ceiling derivation, revision `period-policy-1.0.0`: equal to
  * the systematic ceiling, because src/ has no independent candidate source
  * yet — claiming an opportunistic ceiling above the systematic one before a
- * source exists would market coverage nobody delivers. When PR 4+ ships a
- * candidate source, this derivation becomes source-aware (session-atlas
+ * source exists would market coverage nobody delivers. When a future
+ * candidate source ships, this derivation becomes source-aware (session-atlas
  * content, experiment limits, loaded catalog/patch support) under a new
  * policy revision.
  */
@@ -189,7 +190,7 @@ export const defaultPeriodPolicyFor = (
  * classifier does not run (guarantee ambiguity). The opportunistic ceiling
  * must be at least the systematic one: below it would forbid periods the
  * systematic search itself reaches. Raising it is allowed and is exactly
- * the PR 4+ seam; until a candidate source reads it, it changes nothing.
+ * the seam for a future candidate source; until a candidate source reads it, it changes nothing.
  */
 export const resolvePeriodPolicy = (
   policy: PeriodPolicy,

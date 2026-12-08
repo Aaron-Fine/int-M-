@@ -26,7 +26,7 @@ export const DEFAULT_ORBIT_OPTIONS: OrbitOptions = Object.freeze({
  * holding maxPeriod + 1 points, so ring indices can be reduced with a mask
  * (the triggered kernel).
  */
-const ringCapacity = (maxPeriod: number): number => {
+export const ringCapacity = (maxPeriod: number): number => {
   let capacity = 2;
   while (capacity < maxPeriod + 1) capacity *= 2;
   return capacity;

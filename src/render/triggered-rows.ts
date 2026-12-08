@@ -3,8 +3,8 @@ import {
   classifyGatedAnalyticInto,
   createOrbitSample,
   ORBIT_EVIDENCE_CODE,
-  OrbitScratch,
   resolveOrbitOptions,
+  ringCapacity,
   TRIGGERED_SCAN_INTERVAL_FIRST,
   TRIGGERED_SCAN_INTERVAL_MAX,
   VERIFIER_VERDICT,
@@ -114,7 +114,7 @@ export class TriggeredRowKernel {
       throw new RangeError('maxPeriod does not fit the packed period channel');
     }
     // Same power-of-two capacity as OrbitScratch, four doubles per slot.
-    const capacity = new OrbitScratch(this.#options.maxPeriod).historyRe.length;
+    const capacity = ringCapacity(Math.max(1, Math.ceil(this.#options.maxPeriod)));
     this.#mask = capacity - 1;
     this.#ring = new Float64Array(4 * capacity);
   }

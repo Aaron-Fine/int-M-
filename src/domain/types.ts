@@ -123,7 +123,7 @@ export interface OrbitOptions {
    * Versioned period policy (PR 5, plan section 4) describing the search
    * this classification runs: the systematic ceiling and orbit budget it
    * declares must equal `maxPeriod`/`maxIterations` (enforced by
-   * resolveOrbitOptions), and `opportunisticMaxPeriod` is reserved for PR 4+
+   * resolveOrbitOptions), and `opportunisticMaxPeriod` is reserved for future
    * candidate sources — nothing in the current classifier reads it, so
    * raising it cannot change any classification outcome. When omitted,
    * resolution attaches the derived default policy.

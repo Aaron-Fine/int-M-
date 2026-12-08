@@ -838,11 +838,11 @@ button.nesting-trail__node:hover {
 }
 
 /* Period-4 markers sit closest together. Up to about 447px wide their 44px box covers a
-   neighbour (axe target-size, WCAG 2.5.8), so below 28rem the box shrinks to the 24px dot
-   (34px still fails at 320px). The drawn diamond and its label stay where they were. */
+   neighbour (axe target-size, WCAG 2.5.8), so below 28rem the box shrinks to the 24px compact
+   box (34px still fails at 320px). The drawn diamond and its label stay where they were. */
 .catalog-marker--period-4 {
   --p4-hit: 2.75rem;
-  /* Tips of the rotated 24px dot reach about 17px from the centre; rings start beyond them. */
+  /* The focus ring starts about 17px from the centre, clear of the 12px glyph. */
   --p4-ring: max(0.15rem, calc(1.1rem - var(--p4-hit) / 2));
 
   width: var(--p4-hit);
@@ -914,7 +914,7 @@ button.nesting-trail__node:hover {
 }
 
 /* The density policy (src/ui/marker-density.ts) marks a marker compact when its 44px box would
-   overlap a neighbour's: the box shrinks to the 24px dot, so hit boxes never overlap. The dot and
+   overlap a neighbour's: the box shrinks to 24px, so hit boxes never overlap. The glyph and
    the label (1.475rem from the centre) stay where they were. */
 .catalog-marker--compact {
   width: 1.5rem;
