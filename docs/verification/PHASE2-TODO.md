@@ -170,6 +170,10 @@ Estimates are engineering days. They are planning figures and may overlap.
       158, not the bundled 156; Firefox not measured) was inconclusive and is
       not a gate run
       ([evidence](../../evidence/phase-2/2026-11-25-7d0d4d5-browser-overhead-gate-chromium/summary.md)).
+      Since 2026-12-08 a change that leaves every classified pixel unchanged
+      needs only a limited same-or-better A/B test (owner decision; ADR 0010,
+      amendment of 2026-12-08); the full rerun stays due for a change of
+      output or an engine upgrade.
 - [x] **Node fallback-overhead gate (owner):** far-exterior +7.0% [+5.9%,
       +9.9%] and weak attraction +3.7% in Node after the 2026-10-20 kernel
       change, while both browsers measured the far-exterior view faster and

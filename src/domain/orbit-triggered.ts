@@ -81,7 +81,7 @@ export const classifyTriggeredOrbitInto = (
   const toleranceSquared = options.cycleTolerance * options.cycleTolerance;
   const maxIterations = options.maxIterations;
   const maxPeriod = options.maxPeriod;
-  // Iteration 1 has no history to compare (the legacy scan is empty there);
+  // Iteration 1 has no history to compare (the full scan is empty there);
   // starting at 2 also keeps the watched-lag load off ring slots left over
   // from the previous pixel.
   const scanStart = Math.max(options.cycleWarmup, 2);
@@ -115,7 +115,7 @@ export const classifyTriggeredOrbitInto = (
       continue;
     }
 
-    // Watched-lag proposal test: the legacy proposal test for one lag. The
+    // Watched-lag proposal test: the full scan's proposal test for one lag. The
     // watched lag is at most the largest lag of the scan that chose it, so
     // its ring slot holds the orbit point `watch` iterations back.
     const watchIndex = (currentIndex - watch) & mask;
@@ -151,7 +151,7 @@ export const classifyTriggeredOrbitInto = (
       interval = Math.min(2 * interval, TRIGGERED_SCAN_INTERVAL_MAX);
     }
 
-    // Full scan: the legacy lag scan of this iteration, plus the argmin of
+    // Full scan: every lag up to maxPeriod at this iteration, plus the argmin of
     // the lag distances it computes anyway (the next watched lag).
     const largestPeriod = Math.min(maxPeriod, iteration - 1);
     let nearestLag = 1;
