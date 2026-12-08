@@ -116,15 +116,15 @@ look at: with the side-panel fix the evidence card is as tall as its content,
 so `selected-marker-evidence` is now about 1,640 px tall and mostly blank below
 the visible part of the panel; that test may want to shoot differently.
 
-Baselines stale since 2026-12-04: the owner's review found markers as large as
-their components wrong, so every glyph is now one size, 0.75rem, and the ring is
-gone. The same review fixed the evidence shot: `tests/visual/unclipped-panel.css`
-lets the side panel grow for that one shot, so `selected-marker-evidence` is the
-whole card (about 1,710 px tall) instead of the slice the scrolling panel shows
-over blank space. `catalog-overlay`, `selected-marker` and
-`selected-marker-evidence` in both engines still hold the old images and will
-differ until they are rewritten in the pinned container, which was not
-available where the changes were made.
+Baselines regenerated 2026-12-08: `catalog-overlay`, `selected-marker` and
+`selected-marker-evidence` were rewritten in the pinned container, in both
+engines, after the owner's review of 2026-12-04. Every catalog marker glyph is
+now one size, 0.75rem, with no ring round a large satellite, and
+`tests/visual/unclipped-panel.css` lets the side panel grow for the evidence
+shot, so `selected-marker-evidence` is the whole card (about 1,630 px tall)
+instead of the slice the scrolling panel shows over blank space. The three
+raster baselines came out unchanged. Owner review of the regenerated images is
+pending.
 
 ## Orbit fixtures
 
