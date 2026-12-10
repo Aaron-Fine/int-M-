@@ -95,7 +95,7 @@ export const DEFINITIONS: Readonly<Record<SemanticView, string>> = {
 };
 
 /** Formulas the definitions introduce, set on their own line. */
-export const FORMULAS: Readonly<Partial<Record<SemanticView, string>>> = {
+const FORMULAS: Readonly<Partial<Record<SemanticView, string>>> = {
   stability: 'κ = −ln|λ| / p',
 };
 
@@ -235,7 +235,7 @@ export const formatShare = (part: number, whole: number): string => {
 };
 
 /** Decades the spectrum's log scale spans: 0.01% of attracting-cycle pixels to 100%. */
-export const SPECTRUM_DECADES = 4;
+const SPECTRUM_DECADES = 4;
 /** The shortest bar, so that a share below the scale still shows. */
 const SPECTRUM_MIN_WIDTH = 0.02;
 

@@ -1,4 +1,4 @@
-export const ICONS = {
+const ICONS = {
   zoomIn:
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v8M8 12h8"/><circle cx="12" cy="12" r="9"/></svg>',
   zoomOut:

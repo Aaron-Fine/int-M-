@@ -112,6 +112,12 @@ const URL_WRITE_DELAY_MS = 500;
 const LABEL_MAGNIFICATION_THRESHOLD = 2;
 const MIN_REGION_SIZE_PX = 12;
 const SVG_NS = 'http://www.w3.org/2000/svg';
+
+const svgElement = (name: string, attributes: Record<string, string>): SVGElement => {
+  const node = document.createElementNS(SVG_NS, name);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  return node;
+};
 /** Marker outlines in a 24-unit box: a triangle for period 3, a diamond for period 4. */
 const MARKER_POLYGONS: Readonly<Record<number, string>> = Object.freeze({
   3: '12,4 20.5,19 3.5,19',
@@ -1165,25 +1171,13 @@ export function mountApplication(host: HTMLElement): () => void {
     return svg;
   }
 
-  function setSvgAttributes(target: SVGElement, attributes: Record<string, string>): void {
-    for (const [name, value] of Object.entries(attributes)) target.setAttribute(name, value);
-  }
-
   function markerShape(period: number): SVGElement {
     if (period === 2) {
-      const square = document.createElementNS(SVG_NS, 'rect');
-      setSvgAttributes(square, { x: '5', y: '5', width: '14', height: '14', rx: '2' });
-      return square;
+      return svgElement('rect', { x: '5', y: '5', width: '14', height: '14', rx: '2' });
     }
     const polygon = MARKER_POLYGONS[period];
-    if (polygon !== undefined) {
-      const shape = document.createElementNS(SVG_NS, 'polygon');
-      shape.setAttribute('points', polygon);
-      return shape;
-    }
-    const circle = document.createElementNS(SVG_NS, 'circle');
-    setSvgAttributes(circle, { cx: '12', cy: '12', r: '7.5' });
-    return circle;
+    if (polygon !== undefined) return svgElement('polygon', { points: polygon });
+    return svgElement('circle', { cx: '12', cy: '12', r: '7.5' });
   }
 
   function createCatalogMarker(component: CatalogComponent): HTMLButtonElement {
@@ -2003,11 +1997,6 @@ function componentLens(
   angle: number,
   onChild: (rotation: ChildRotation, period: number) => void,
 ): HTMLElement {
-  const svgElement = (name: string, attributes: Record<string, string>): SVGElement => {
-    const node = document.createElementNS(SVG_NS, name);
-    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
-    return node;
-  };
   const radius = 64;
   const svg = svgElement('svg', {
     class: 'lens__disk',

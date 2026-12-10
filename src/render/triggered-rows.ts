@@ -3,8 +3,8 @@ import {
   classifyGatedAnalyticInto,
   createOrbitSample,
   ORBIT_EVIDENCE_CODE,
-  OrbitScratch,
   resolveOrbitOptions,
+  ringCapacity,
   TRIGGERED_SCAN_INTERVAL_FIRST,
   TRIGGERED_SCAN_INTERVAL_MAX,
   VERIFIER_VERDICT,
@@ -114,7 +114,7 @@ export class TriggeredRowKernel {
       throw new RangeError('maxPeriod does not fit the packed period channel');
     }
     // Same power-of-two capacity as OrbitScratch, four doubles per slot.
-    const capacity = new OrbitScratch(this.#options.maxPeriod).historyRe.length;
+    const capacity = ringCapacity(Math.max(1, Math.ceil(this.#options.maxPeriod)));
     this.#mask = capacity - 1;
     this.#ring = new Float64Array(4 * capacity);
   }
@@ -136,6 +136,10 @@ export class TriggeredRowKernel {
     const out = this.#out;
     const ring = this.#ring;
     const mask = this.#mask;
+    // Ring slots are four doubles wide (two per lane): the slot index mask.
+    const slotMask = (mask << 2) | 3;
+    // The row shares one imaginary part, so the bulb tests share its square.
+    const ySquared = cIm * cIm;
     const packed = row.packedStatusPeriod;
     const primary = row.smoothIterationOrMultiplierMagnitude;
     const angle = row.multiplierAngle;
@@ -188,7 +192,6 @@ export class TriggeredRowKernel {
           nextX += 1;
           // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- x < width <= columnsRe.length
           const c = columnsRe[x]!;
-          const ySquared = cIm * cIm;
           const cardioidX = c - 0.25;
           const q = cardioidX * cardioidX + ySquared;
           const bulbX = c + 1;
@@ -237,7 +240,6 @@ export class TriggeredRowKernel {
           nextX += 1;
           // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- x < width <= columnsRe.length
           const c = columnsRe[x]!;
-          const ySquared = cIm * cIm;
           const cardioidX = c - 0.25;
           const q = cardioidX * cardioidX + ySquared;
           const bulbX = c + 1;
@@ -376,12 +378,12 @@ export class TriggeredRowKernel {
             scheduledA = itA + intervalA;
             intervalA = Math.min(2 * intervalA, TRIGGERED_SCAN_INTERVAL_MAX);
           }
-          // Full scan of lane A: the legacy lag scan of this iteration.
+          // Full scan of lane A: every lag up to maxPeriod at this iteration.
           const currentSlot = ((itA - 1) & mask) << 2;
           const largestPeriod = Math.min(maxPeriod, itA - 1);
           let nearestSquared = Number.POSITIVE_INFINITY;
           for (let period = 1; period <= largestPeriod; period += 1) {
-            const previousSlot = (currentSlot - (period << 2)) & ((mask << 2) | 3);
+            const previousSlot = (currentSlot - (period << 2)) & slotMask;
             // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- masked slot < ring length
             const distanceRe = zaRe - ring[previousSlot]!;
             // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- masked slot < ring length
@@ -500,7 +502,7 @@ export class TriggeredRowKernel {
           const largestPeriod = Math.min(maxPeriod, itB - 1);
           let nearestSquared = Number.POSITIVE_INFINITY;
           for (let period = 1; period <= largestPeriod; period += 1) {
-            const previousSlot = (currentSlot - (period << 2)) & ((mask << 2) | 3);
+            const previousSlot = (currentSlot - (period << 2)) & slotMask;
             // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- masked slot < ring length
             const distanceRe = zbRe - ring[previousSlot]!;
             // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- masked slot < ring length

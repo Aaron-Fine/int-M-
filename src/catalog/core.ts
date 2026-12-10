@@ -8,6 +8,7 @@ import type { Complex } from '../domain/types';
 import {
   catalogIdFor,
   CatalogSchemaError,
+  isRecord,
   MAX_CATALOG_PERIOD,
   rayModulus,
   type AngledAddressStep,
@@ -51,9 +52,6 @@ export interface CoreManifest {
 const fail = (where: string, problem: string): never => {
   throw new CatalogSchemaError(`catalog core ${where}: ${problem}`);
 };
-
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const positiveInteger = (value: unknown, where: string): number =>
   typeof value === 'number' && Number.isInteger(value) && value > 0

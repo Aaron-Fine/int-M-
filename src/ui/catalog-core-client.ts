@@ -15,7 +15,7 @@ export const CATALOG_CORE_TIMEOUT_MS = 30_000;
  * Starts the catalog core worker, sends it one request and resolves with the
  * decoded components, or rejects with the reason (ADR 0014). The worker
  * fetches and verifies the file and transfers the bytes; decoding them here
- * takes a few milliseconds, because addresses are computed only when read.
+ * takes some milliseconds, kept low because addresses are computed only when read.
  * The worker is terminated on every exit path: a reply, an error, an
  * unreadable message or the timeout.
  */

@@ -39,3 +39,4 @@ Thumbs.db
 
 # Symlinked node_modules in worktrees (dir pattern alone does not match symlinks)
 node_modules
+.remember/

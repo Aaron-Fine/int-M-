@@ -17,9 +17,9 @@ import { complexToPixel } from '../domain/viewport';
  *    index), plus the selected entry when it is in view.
  * 2. In priority order (selected first, then period, then larger components,
  *    then catalog order), a candidate is placed unless the cap is reached or
- *    its 1.5rem dot would overlap a dot already placed.
+ *    its 1.5rem compact box would overlap one already placed.
  * 3. A placed marker whose 2.75rem hit box overlaps another placed marker's
- *    hit box is compact: its hit box shrinks to its 1.5rem dot, so hit boxes
+ *    hit box is compact: its hit box shrinks to the 1.5rem compact box, so hit boxes
  *    never overlap and every target keeps at least 24 × 24 CSS px.
  * 4. In the same priority order, a label is shown only where it covers no
  *    earlier label and no other marker; the selected entry always keeps its
@@ -35,7 +35,7 @@ import { complexToPixel } from '../domain/viewport';
 export const MARKER_CAP = 40;
 /** Hit box of a marker, in rem (`.catalog-marker` in styles.css). */
 export const MARKER_HIT_REM = 2.75;
-/** Hit box of a compact marker: its dot (`.catalog-marker--compact`). */
+/** Hit box of a compact marker (`.catalog-marker--compact`). */
 export const COMPACT_HIT_REM = 1.5;
 /** A label starts this far from its marker's centre (`.catalog-marker__label`). */
 const LABEL_OFFSET_REM = 1.475;
@@ -74,7 +74,7 @@ export interface PlannedMarker {
   /** Centre as fractions of the canvas width and height. */
   readonly x: number;
   readonly y: number;
-  /** The hit box shrinks to the dot because a neighbour is close. */
+  /** The hit box shrinks to the compact box because a neighbour is close. */
   readonly compact: boolean;
   readonly labelVisible: boolean;
   /** The label sits left of the marker (near the right edge). */

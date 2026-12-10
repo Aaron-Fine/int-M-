@@ -110,7 +110,8 @@ const fail = (where: string, problem: string): never => {
   throw new CatalogSchemaError(`${where}: ${problem}`);
 };
 
-const isRecord = (value: unknown): value is Json =>
+/** A plain JSON object: not null, not an array. */
+export const isRecord = (value: unknown): value is Json =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const record = (value: unknown, where: string): Json =>
