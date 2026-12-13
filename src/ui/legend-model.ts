@@ -124,7 +124,7 @@ const STABILITY_TICKS: readonly LegendTick[] = [
   { position: 1, label: '∞' },
 ];
 
-const stabilityScale = (): LegendScale => ({
+export const stabilityScale = (): LegendScale => ({
   kind: 'scale',
   label: 'Stability κ',
   detail: 'From 0 (dark, weakly attracting) to ∞ (light, a cycle center); ticks at κ = 0.5, 1, 2',
