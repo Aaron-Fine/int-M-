@@ -35,7 +35,7 @@ import { angledAddressChain } from './angled-address';
 import { referencesLine } from './references';
 import { button, element, replaceChildren } from './dom';
 import { setIcon } from './icons';
-import { planMarkers } from './marker-density';
+import { planMarkers, MARKER_HIT_REM, COMPACT_HIT_REM } from './marker-density';
 import { createNestingTrail } from './nesting-trail';
 import { createSemanticLegend } from './semantic-legend';
 import {
@@ -537,6 +537,7 @@ export function mountApplication(host: HTMLElement): () => void {
     },
     refresh: () => {
       updateSelectedPointMarker();
+      updateCatalogOverlay();
       scheduleUrlWrite();
     },
   });
@@ -1022,6 +1023,7 @@ export function mountApplication(host: HTMLElement): () => void {
       point.x * size.width,
       point.y * size.height,
     );
+    study.handles.place(complexPoint);
     inspectPoint(complexPoint);
   }
 
@@ -1241,6 +1243,7 @@ export function mountApplication(host: HTMLElement): () => void {
     });
     marker.addEventListener('click', (event) => {
       if (event.detail !== 0) return;
+      study.handles.place(component.center);
       inspectPoint(component.center, component);
     });
     return marker;
@@ -1312,8 +1315,26 @@ export function mountApplication(host: HTMLElement): () => void {
       selectedId: state.selectedCatalogId,
       labelWidthPx: labelMeasurer(),
     });
+    // A covered center remains reachable from the catalog panel.
+    const handles = study.overlay.hidden
+      ? []
+      : [study.handles.a, study.handles.b].map((node) => node.getBoundingClientRect());
+    const rem = remPx();
     const visible: HTMLButtonElement[] = [];
     for (const planned of plan.markers) {
+      const radius = (rem * (planned.compact ? COMPACT_HIT_REM : MARKER_HIT_REM)) / 2;
+      const x = rect.left + planned.x * rect.width,
+        y = rect.top + planned.y * rect.height;
+      if (
+        handles.some(
+          (h) =>
+            x + radius > h.left &&
+            x - radius < h.right &&
+            y + radius > h.top &&
+            y - radius < h.bottom,
+        )
+      )
+        continue;
       const { component } = planned;
       let marker = catalogMarkers.get(component.id);
       if (marker === undefined) {
@@ -1353,6 +1374,7 @@ export function mountApplication(host: HTMLElement): () => void {
 
   const onDocumentKeydown = (event: KeyboardEvent): void => {
     if (event.key !== 'Escape') return;
+    if (study.handles.cancel()) return;
     if (!pointerSession && state.interactionMode === 'line') {
       setInteractionMode('pan');
       return;
@@ -1405,7 +1427,8 @@ export function mountApplication(host: HTMLElement): () => void {
 
   function setInteractionMode(mode: InteractionMode): void {
     state.interactionMode = mode;
-    study.draw.setAttribute('aria-pressed', String(mode === 'line'));
+    study.handles.cancel();
+    study.syncLine(mode === 'line');
     canvasShell.classList.toggle('drawing-cut', mode === 'line');
     panToolButton.setAttribute('aria-pressed', String(mode === 'pan'));
     regionToolButton.setAttribute('aria-pressed', String(mode === 'region'));
@@ -1541,6 +1564,7 @@ export function mountApplication(host: HTMLElement): () => void {
     } else if (state.dragging) {
       scheduleRender();
     } else if (session.catalogInspect) {
+      study.handles.place(session.catalogInspect.center);
       inspectPoint(session.catalogInspect.center, session.catalogInspect);
     } else {
       inspectAt(canvasPoint(event));

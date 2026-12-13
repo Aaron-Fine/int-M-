@@ -243,7 +243,7 @@ body {
   z-index: 4;
   overflow: hidden;
 }
-.study-pin,
+.study-overlay .map-handle,
 .study-cursor,
 .study-line {
   position: absolute;
@@ -256,18 +256,118 @@ body {
   height: 3px;
   border-width: 1px 0;
 }
-.study-pin {
-  width: 1.55rem;
-  height: 1.55rem;
-  font-weight: 800;
-  text-align: center;
-  line-height: 1.25rem;
-  border-radius: 50%;
+/* Keep the exact center visible below a generous touch handle. */
+.workspace .study-overlay .map-handle {
+  --pin: var(--accent);
+  width: 46px;
+  height: 46px;
+  min-height: 46px;
+  padding: 0;
+  pointer-events: auto;
+  touch-action: none;
+  transform: translate(-50%, -87%);
+  background: transparent;
+  cursor: grab;
+  border: 0;
   color: var(--page);
+  font-size: 1rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
 }
-.study-pin.is-b {
-  background: var(--warning);
-  border-radius: 0.3rem;
+.workspace .study-overlay .map-handle.is-b {
+  --pin: var(--warning);
+}
+.map-handle::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 7px;
+  border-radius: 50%;
+  background: var(--pin);
+  border: 2px solid var(--page);
+}
+.map-handle.is-b::before {
+  border-radius: 8px;
+}
+.map-handle::after {
+  content: '';
+  position: absolute;
+  top: 36px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pin);
+  border: 1px solid var(--page);
+}
+.workspace .study-overlay .map-handle:active {
+  cursor: grabbing;
+}
+.map-handle:is(:hover, :focus-visible, [aria-pressed='true'])::before {
+  outline: 2px solid white;
+}
+.drawing-cut .study-overlay .map-handle,
+.explorer--region-tool .study-overlay .map-handle {
+  pointer-events: none;
+}
+.point-hint {
+  flex: 1 1 16rem;
+  font-size: 0.86rem;
+  color: var(--ink-muted);
+}
+.point-options summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-size: 0.88rem;
+  color: var(--accent);
+  gap: 0.4rem;
+}
+.point-options summary::after {
+  content: '⌄';
+}
+.point-options[open] {
+  width: 100%;
+}
+.point-options[open] summary::after {
+  content: '⌃';
+}
+.cut-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+  grid-column: 2;
+  grid-row: 1;
+}
+.cut-heading .cut-source {
+  font-size: 0.85rem;
+  min-height: 44px;
+  padding: 0.4rem 0.6rem;
+}
+.study-plot .cut-heading h3 {
+  margin: 0;
+}
+.study-plots[aria-busy='true'] {
+  opacity: 0.6;
+  pointer-events: none;
+}
+@media (max-width: 68rem) {
+  .cut-heading {
+    grid-column: auto;
+  }
+}
+@media (forced-colors: active) {
+  .map-handle::before,
+  .map-handle::after {
+    background: Canvas;
+    border-color: CanvasText;
+  }
+  .workspace .study-overlay .map-handle {
+    color: CanvasText;
+  }
 }
 .study-cursor {
   width: 12px;
@@ -397,7 +497,7 @@ body {
   }
 }
 @media (forced-colors: active) {
-  .study-pin,
+  .study-overlay .map-handle,
   .study-cursor,
   .study-line {
     border-color: CanvasText;

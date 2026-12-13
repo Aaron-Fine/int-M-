@@ -1,3 +1,4 @@
+import { createHandles } from './point-handles';
 import { findCatalogComponent, type CatalogComponent } from '../catalog/components';
 import {
   EXAMPLE,
@@ -132,13 +133,15 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
   let selection: Complex | undefined;
   let worker: Worker | undefined;
   let cursor: Complex | undefined;
+  let showReturns = false;
+  let sampleIndex = 96;
   let result: StudyResult | undefined;
   const nav = element('nav', { className: 'study-nav', attributes: { 'aria-label': 'Workspace' } });
   const guide = part('guide'),
     heading = part('heading'),
     below = part('below'),
     overlay = part('overlay');
-  overlay.setAttribute('aria-hidden', 'true');
+
   const key = part('key'),
     bar = part('bar'),
     tick = part('tick'),
@@ -175,39 +178,87 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     action('0' + String(i + 1) + '   ' + item.title, () => choose(i)),
   );
   guide.append(...questions);
-  const pinA = action('Pin as A', () => pin(0)),
-    pinB = action('Pin as B', () => pin(1));
-  const draw = action('Draw line', () =>
-    hooks.drawMode(draw.getAttribute('aria-pressed') !== 'true'),
+  const handles = createHandles({
+    pins: () => pins,
+    move,
+    inspect: hooks.inspect,
+    redraw: hooks.redraw,
+  });
+  const useSelection = part('actions');
+  const assign = (index: 0 | 1) => {
+    if (selection) {
+      handles.cancel();
+      move(index, selection);
+    }
+  };
+  useSelection.append(
+    action('Set A here', () => assign(0)),
+    action('Set B here', () => assign(1)),
   );
-  draw.setAttribute('aria-pressed', 'false');
-  const along = action('Line A–B', () => {
-    cut = pins;
-    request();
+  strip.append(useSelection);
+  const source = element('select', {
+    className: 'select cut-source',
+    attributes: { 'aria-label': 'Cross-section line' },
   });
-  const preset = action('Restore example', () => {
-    pins = EXAMPLE;
-    cut = REAL_CUT;
-    hooks.overview();
+  for (const [value, text] of [
+    ['real', 'Real axis'],
+    ['pins', 'Connect A and B'],
+    ['draw', 'Draw on map…'],
+    ['custom', 'Drawn line'],
+  ] as const) {
+    const option = element('option', { text, attributes: { value } });
+    if (value === 'custom') option.disabled = true;
+    source.append(option);
+  }
+  const follows = () => encodePair(cut) === encodePair(pins);
+  function syncLine(active = false) {
+    source.value = active
+      ? 'draw'
+      : follows()
+        ? 'pins'
+        : encodePair(cut) === encodePair(REAL_CUT)
+          ? 'real'
+          : 'custom';
+  }
+  source.onchange = () => {
+    handles.cancel();
+    const choice = source.value;
+    hooks.drawMode(choice === 'draw');
+    if (choice === 'draw') return;
+    cut = choice === 'pins' ? pins : REAL_CUT;
     request();
-  });
-  const swap = action('Swap A/B', () => {
-    pins = [pins[1], pins[0]];
-    request();
-  });
-  const real = action('Real axis', () => {
-    cut = REAL_CUT;
-    request();
-  });
-  const viewA = action('Inspect A', () => hooks.inspect(pins[0])),
-    viewB = action('Inspect B', () => hooks.inspect(pins[1]));
-  tools.append(pinA, pinB, viewA, viewB, swap, draw, along, real, preset);
+  };
+  const options = element('details', { className: 'point-options' });
+  const menu = part('actions');
+  const option = (text: string, fn: () => void) =>
+    action(text, () => {
+      options.open = false;
+      fn();
+    });
+  menu.append(
+    option('Move A', () => handles.arm(0)),
+    option('Move B', () => handles.arm(1)),
+    option('Swap A and B', () => replacePins([pins[1], pins[0]])),
+    option('Restore example', () => {
+      handles.cancel();
+      sampleIndex = 96;
+      showReturns = false;
+      pins = EXAMPLE;
+      cut = REAL_CUT;
+      hooks.overview();
+      request();
+    }),
+  );
+  options.append(element('summary', { text: 'Point options' }), menu);
+  tools.append(handles.hint, options);
   below.append(intro, tools, plots);
   const showStudy = () => mode !== 0 || chapter === 2;
   function choose(i: number) {
     if (!chapters[i]) return;
     chapter = i;
     if (i === 2) {
+      sampleIndex = 96;
+      showReturns = false;
       pins = EXAMPLE;
       cut = REAL_CUT;
       result = undefined;
@@ -215,10 +266,19 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     hooks.overview();
     render();
   }
-  function pin(index: number) {
-    if (!selection) return;
-    pins = index === 0 ? [selection, pins[1]] : [pins[0], selection];
+  function replacePins(pair: Pair) {
+    if (follows()) cut = pair;
+    pins = pair;
     request();
+  }
+  function move(index: 0 | 1, p: Complex) {
+    replacePins(index === 0 ? [p, pins[1]] : [pins[0], p]);
+  }
+  function contextual() {
+    useSelection.hidden =
+      !showStudy() ||
+      !selection ||
+      pins.some((p) => p.re === selection?.re && p.im === selection.im);
   }
   function question() {
     const item = chapters[chapter] ?? chapters[1];
@@ -262,7 +322,9 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
           : 'Compare attraction rates';
     tools.hidden = plots.hidden = !showStudy();
     hooks.drawMode(false);
-    draw.hidden = along.hidden = real.hidden = mode === 2;
+    handles.cancel();
+    options.open = false;
+    contextual();
     question();
     if (showStudy() && !result) request();
     else display();
@@ -272,7 +334,9 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     worker = undefined;
     result = undefined;
     cursor = undefined;
-    plots.textContent = 'Computing cross-section…';
+    contextual();
+    plots.setAttribute('aria-busy', 'true');
+    if (!plots.childElementCount) plots.textContent = 'Calculating…';
     table.replaceChildren();
     hooks.refresh();
     if (!showStudy()) return;
@@ -298,19 +362,28 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     task.postMessage({ pins, cut, quality: hooks.profile().quality } satisfies StudyRequest);
   }
   function display() {
+    plots.setAttribute('aria-busy', 'false');
     table.hidden = !showStudy() || mode === 1;
+    const refocus = document.activeElement === source;
+    syncLine();
     if (showStudy() && result) {
       const { samples, orbits } = result;
       table.replaceChildren(comparison(pins, orbits, hooks.profile().label));
       plots.replaceChildren();
       if (mode !== 2)
         plots.append(
-          profile(samples, cut, hooks.inspect, (p) => {
+          profile(samples, cut, source, hooks.inspect, sampleIndex, (p, index) => {
+            sampleIndex = index;
             cursor = p;
             hooks.redraw();
           }),
         );
-      if (mode !== 1) plots.append(contraction(orbits));
+      if (mode !== 1)
+        plots.append(
+          contraction(orbits, showReturns, (value) => {
+            showReturns = value;
+          }),
+        );
     }
     if (mode === 1)
       plots.append(
@@ -319,42 +392,42 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
           render();
         }),
       );
-    along.disabled = pins[0].re === pins[1].re && pins[0].im === pins[1].im;
+    if (refocus && source.isConnected) source.focus({ preventScroll: true });
     hooks.refresh();
   }
   const line = part('line'),
-    a = part('pin'),
-    b = part('pin'),
     dot = part('cursor');
-  a.textContent = 'A';
-  b.textContent = 'B';
-  b.classList.add('is-b');
-  overlay.append(line, dot, a, b);
+  overlay.append(line, dot, handles.a, handles.b);
   function layout(view: Viewport, size: RasterSize) {
     overlay.hidden = !showStudy();
     if (overlay.hidden) return;
     const project = (p: Complex) => complexToPixel(view, size, p);
     const place = (node: HTMLElement, p: Complex) => {
       const { x, y } = project(p);
+      if (node instanceof HTMLButtonElement)
+        node.tabIndex = x < 0 || x > size.width || y < 0 || y > size.height ? -1 : 0;
       node.style.left = String((100 * x) / size.width) + '%';
       node.style.top = String((100 * y) / size.height) + '%';
     };
-    place(a, pins[0]);
-    place(b, pins[1]);
+    const visiblePins = handles.display(view);
+    place(handles.a, visiblePins[0]);
+    place(handles.b, visiblePins[1]);
     line.hidden = dot.hidden = mode === 2 || !cursor;
     if (line.hidden) return;
     if (cursor) place(dot, cursor);
-    const start = project(cut[0]),
-      end = project(cut[1]);
+    const endpoints = follows() ? visiblePins : cut;
+    const start = project(endpoints[0]),
+      end = project(endpoints[1]);
     const dx = ((end.x - start.x) / size.width) * overlay.clientWidth,
       dy = ((end.y - start.y) / size.height) * overlay.clientHeight;
-    place(line, cut[0]);
+    place(line, endpoints[0]);
     line.style.width = String(Math.hypot(dx, dy)) + 'px';
     line.style.transform = 'rotate(' + String(Math.atan2(dy, dx)) + 'rad)';
   }
   function select(p?: Complex, o?: OrbitResult) {
     selection = p;
-    pinA.disabled = pinB.disabled = !p;
+    if (!p) handles.cancel();
+    contextual();
     tick.hidden = o?.status !== 'attracting-cycle';
     if (o?.status === 'attracting-cycle')
       tick.style.left = String(100 * stabilityPosition(o.stabilityExponent)) + '%';
@@ -387,7 +460,8 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
       select();
       render();
     },
-    draw,
+    syncLine,
+    handles,
     trace: (points: Pair) => {
       cut = points;
       request();

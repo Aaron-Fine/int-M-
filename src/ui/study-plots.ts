@@ -37,8 +37,10 @@ export function explanation(o: OrbitResult) {
 export function profile(
   samples: OrbitResult[],
   cut: Pair,
+  source: HTMLSelectElement,
   inspect: (p: Complex) => void,
-  mark: (p: Complex) => void,
+  sampleIndex: number,
+  mark: (p: Complex, index: number) => void,
 ) {
   const panel = element('div', { className: 'study-plot' });
   const { root, label } = graph(
@@ -71,7 +73,7 @@ export function profile(
       type: 'range',
       min: '0',
       max: String(samples.length - 1),
-      value: '96',
+      value: String(sampleIndex),
       'aria-label': 'Position along cross-section',
     },
   });
@@ -86,7 +88,7 @@ export function profile(
     cursor.setAttribute('x2', String(x));
     readout.textContent = 'c = ' + coord(point) + ' · ' + explanation(o);
     range.setAttribute('aria-valuetext', readout.textContent);
-    mark(point);
+    mark(point, range.valueAsNumber);
   }
   range.oninput = update;
   root.addEventListener('click', (event) => {
@@ -100,8 +102,10 @@ export function profile(
   });
   const pick = button('Inspect sample');
   pick.onclick = () => inspect(current());
+  const header = element('div', { className: 'cut-heading' });
+  header.append(element('h3', { text: 'Stability cross-section' }), source);
   panel.append(
-    element('h3', { text: 'Stability cross-section' }),
+    header,
     element('small', {
       text:
         '1 − exp(−κ) · ' +
@@ -164,13 +168,18 @@ function clockGraph(orbits: StudyResult['orbits'], returns: boolean) {
   });
   return root;
 }
-export function contraction(orbits: StudyResult['orbits']) {
+export function contraction(
+  orbits: StudyResult['orbits'],
+  initial: boolean,
+  onChange: (returns: boolean) => void,
+) {
   const panel = element('div', { className: 'study-plot' });
   const control = element('div', { className: 'study-actions' });
   const steps = button('Iterations'),
     cycles = button('Returns'),
     body = element('div');
   function draw(returns: boolean) {
+    onChange(returns);
     steps.setAttribute('aria-pressed', String(!returns));
     cycles.setAttribute('aria-pressed', String(returns));
     body.replaceChildren(clockGraph(orbits, returns));
@@ -197,6 +206,6 @@ export function contraction(orbits: StudyResult['orbits']) {
       text: 'Markers show complete returns. Dashes show the local linear trend. Individual steps can expand.',
     }),
   );
-  draw(false);
+  draw(initial);
   return panel;
 }
