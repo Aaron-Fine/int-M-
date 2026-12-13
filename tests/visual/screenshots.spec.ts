@@ -19,6 +19,8 @@ const UNCLIPPED_PANEL = path.join(import.meta.dirname, 'unclipped-panel.css');
 const openSettled = async (page: Page, url: string): Promise<void> => {
   await page.goto(url);
   await page.getByRole('button', { name: 'Explore', exact: true }).click();
+  // Keep the overlay independent of the location of the dismissed guide.
+  await page.mouse.move(0, 0);
   await expect(page.locator('#explorer')).toHaveAttribute('data-render-stage', 'stable', {
     timeout: 60_000,
   });

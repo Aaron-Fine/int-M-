@@ -9,6 +9,7 @@ interface Stop {
 
 interface Navigation {
   canvas: HTMLCanvasElement;
+  side: HTMLElement;
   inspector: HTMLElement;
   legend: HTMLElement;
   find: HTMLInputElement;
@@ -27,6 +28,17 @@ export function createMapNavigation(ui: Navigation) {
   function jump(target: HTMLElement, block: ScrollLogicalPosition = 'start') {
     if (!target.hasAttribute('tabindex') && target.tabIndex < 0) target.tabIndex = -1;
     target.focus({ preventScroll: true });
+    if (!compact.matches) {
+      // Scroll only the sidebar. scrollIntoView also moves the map on short laptops.
+      const rect = target.getBoundingClientRect();
+      if (ui.side.contains(target)) {
+        const offset = block === 'center' ? (ui.side.clientHeight - rect.height) / 2 : 0;
+        ui.side.scrollTop += rect.top - ui.side.getBoundingClientRect().top - offset;
+        return;
+      }
+      const center = rect.top + rect.height / 2;
+      if (center >= 0 && center <= innerHeight) return;
+    }
     target.scrollIntoView({ block });
   }
   const map = button('Map');
@@ -54,6 +66,12 @@ export function createMapNavigation(ui: Navigation) {
   bar.append(map, back, find, evidence, legend);
   return {
     bar,
+    showView: () => {
+      if (compact.matches) {
+        ui.canvas.focus({ preventScroll: true });
+        ui.canvas.closest('.explorer')?.scrollIntoView({ block: 'start' });
+      } else jump(ui.canvas, 'center');
+    },
     map: () => jump(ui.canvas, 'center'),
     back: () => back.click(),
     evidence: () => evidence.click(),

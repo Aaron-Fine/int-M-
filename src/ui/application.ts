@@ -376,10 +376,7 @@ export function mountApplication(host: HTMLElement): () => void {
     onActivate: (component) => {
       activateCatalogEntry(component);
     },
-    onShowView: () => {
-      renderCanvas.focus({ preventScroll: true });
-      canvasShell.scrollIntoView({ block: 'start' });
-    },
+    onShowView: () => navigation.showView(),
   });
   const catalogOverlay = element('div', {
     className: 'catalog-overlay',
@@ -568,6 +565,7 @@ export function mountApplication(host: HTMLElement): () => void {
   primary.append(linkNotice, study.heading, controls, canvasShell, study.strip, study.below);
 
   const navigation = createMapNavigation({
+    side: sidePanel,
     canvas: renderCanvas,
     inspector: inspector.element,
     legend: legend.element,

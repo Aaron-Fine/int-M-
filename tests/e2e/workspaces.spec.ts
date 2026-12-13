@@ -155,6 +155,8 @@ test.describe('touch placement', () => {
 test('keyboard search, evidence, legend and map history form a round trip', async ({ page }) => {
   const map = page.locator('.explorer__canvas');
   await expect(map).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const mapTop = await map.evaluate((node) => node.getBoundingClientRect().top);
   await page.keyboard.press('Control+k');
   const find = page.getByRole('searchbox', { name: 'Find a component' });
   await expect(find).toBeFocused();
@@ -168,12 +170,14 @@ test('keyboard search, evidence, legend and map history form a round trip', asyn
   await expect(page.locator('.inspector')).toContainText('Douady rabbit');
   const mag = page.locator('.coordinates__magnification');
   await expect(mag).not.toHaveText('1.00×');
-  await map.press('e');
+  await page.keyboard.press('e');
   await expect(page.locator('.inspector')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(map).toBeFocused();
-  await map.press('l');
+  await page.keyboard.press('l');
   await expect(page.locator('.legend')).toBeFocused();
+  await expect(page.locator('.legend')).toBeInViewport();
+  expect(await map.evaluate((node) => node.getBoundingClientRect().top)).toBeCloseTo(mapTop, 0);
   await page.keyboard.press('Escape');
   await expect(map).toBeFocused();
   await map.press('Backspace');
