@@ -1,0 +1,398 @@
+import { findCatalogComponent, type CatalogComponent } from '../catalog/components';
+import {
+  EXAMPLE,
+  REAL_CUT,
+  type Pair,
+  type StudyRequest,
+  type StudyResult,
+} from '../domain/investigation';
+import type { Complex, OrbitResult, RasterSize, Viewport } from '../domain/types';
+import { complexToPixel } from '../domain/viewport';
+import { button, element } from './dom';
+import { stabilityScale, stabilityPosition } from './legend-model';
+import { parseShareDecimal } from './share-state';
+import { profile, contraction, explanation, coord } from './study-plots';
+import type { QualityProfile } from './view-state';
+
+const modes = ['Field Guide', 'Atlas', 'Laboratory'];
+const chapters = [
+  {
+    title: 'What is a cycle?',
+    description:
+      'Start at a bright center. The period counts how many steps it takes zero to return to itself there. Inspect the numbered orbit in the dynamical plane.',
+    entries: [
+      ['Main cardioid', 'mi-p1-main'],
+      ['Basilica', 'mi-p2-basilica'],
+    ],
+  },
+  {
+    title: 'Three paths to period three',
+    description:
+      'Both rabbits go from 1 to 3 at opposite angles. The Airplane takes the address 1 → 2 → 3. Each center still returns to zero in three steps.',
+    entries: [
+      ['Rabbit · 1/3', 'mi-p3-rabbit'],
+      ['Airplane · 1 → 2 → 3', 'mi-p3-airplane'],
+      ['Corabbit · 2/3', 'mi-p3-corabbit'],
+    ],
+  },
+  {
+    title: 'Which point attracts faster?',
+    description:
+      'Compare the two points on the real axis. Both halve a small deviation on each return. How many steps does each return take?',
+    entries: [],
+  },
+  {
+    title: 'How do periods double?',
+    description:
+      'Follow the real branch from period 1 to 2 to 4. In the component lens, each 1/2 step doubles the period. Try the next step yourself.',
+    entries: [
+      ['Period 1 center', 'mi-p1-main'],
+      ['Period 2 center', 'mi-p2-basilica'],
+      ['Period 4 center', 'mi-p4-6-9'],
+    ],
+  },
+] as const;
+
+interface Hooks {
+  inspect: (point: Complex, component?: CatalogComponent) => void;
+  overview: () => void;
+  profile: () => QualityProfile;
+  refresh: () => void;
+  redraw: () => void;
+  drawMode: (active: boolean) => void;
+}
+function action(text: string, run: () => void) {
+  const b = button(text);
+  b.onclick = run;
+  return b;
+}
+function comparison(pins: Pair, orbits: StudyResult['orbits'], quality: string) {
+  const table = element('table', {
+    attributes: { 'aria-label': 'Pinned points at ' + quality + ' quality' },
+  });
+  const row = (title: string, values: readonly string[], heading = false) => {
+    const tr = table.insertRow();
+    tr.append(element('th', { text: title, attributes: { scope: 'row' } }));
+    values.forEach((text, i) =>
+      tr.append(element(heading ? 'th' : 'td', { text, className: i ? 'pin-b' : 'pin-a' })),
+    );
+  };
+  row(quality, ['A ●', 'B □'], true);
+  row('Parameter', pins.map(coord));
+  row(
+    'Outcome',
+    orbits.map((o) => (o.status === 'attracting-cycle' ? 'Attracting' : o.status)),
+  );
+  row(
+    'Period',
+    orbits.map((o) => (o.status === 'attracting-cycle' ? String(o.period) : '—')),
+  );
+  row(
+    '|λ|',
+    orbits.map((o) =>
+      o.status === 'attracting-cycle' ? o.multiplierMagnitude.toPrecision(5) : '—',
+    ),
+  );
+  row(
+    'κ per step',
+    orbits.map((o) =>
+      o.status === 'attracting-cycle'
+        ? Number.isFinite(o.stabilityExponent)
+          ? o.stabilityExponent.toPrecision(5)
+          : '∞'
+        : '—',
+    ),
+  );
+  row(
+    'Evidence',
+    orbits.map((o) => o.evidence.join(', ').replaceAll('-', ' ') || 'No conclusion'),
+  );
+  return table;
+}
+function readPair(raw: string | undefined): Pair | undefined {
+  if (!raw) return;
+  const [a, b, c, d] = raw.split(',').map(parseShareDecimal);
+  if (a === undefined || b === undefined || c === undefined || d === undefined) return;
+  if (Math.max(Math.abs(a), Math.abs(b), Math.abs(c), Math.abs(d)) > 1e100) return;
+  return [
+    { re: a, im: b },
+    { re: c, im: d },
+  ];
+}
+const encodePair = (pair: Pair) => pair.flatMap((p) => [p.re, p.im]).join(',');
+const part = (name: string) => element('div', { className: 'study-' + name });
+
+export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
+  const hash = location.hash.slice(0, 256).split('/');
+  const restore = hash[0] === '#study';
+  let mode = restore && ['1', '2'].includes(hash[1] ?? '') ? Number(hash[1]) : 0;
+  let chapter = restore && ['0', '1', '2', '3'].includes(hash[2] ?? '') ? Number(hash[2]) : 1;
+  let pins: Pair = restore ? (readPair(hash[3]) ?? EXAMPLE) : EXAMPLE;
+  let cut: Pair = restore ? (readPair(hash[4]) ?? REAL_CUT) : REAL_CUT;
+  let selection: Complex | undefined;
+  let worker: Worker | undefined;
+  let cursor: Complex | undefined;
+  let result: StudyResult | undefined;
+  const nav = element('nav', { className: 'study-nav', attributes: { 'aria-label': 'Workspace' } });
+  const guide = part('guide'),
+    heading = part('heading'),
+    below = part('below'),
+    overlay = part('overlay');
+  overlay.setAttribute('aria-hidden', 'true');
+  const key = part('key'),
+    bar = part('bar'),
+    tick = part('tick'),
+    summary = part('summary');
+  bar.style.background = stabilityScale().background;
+  bar.append(tick);
+  tick.hidden = true;
+  key.append('Weak', bar, 'Strong');
+  const strip = part('strip');
+  strip.append(key, summary);
+  const intro = part('intro'),
+    tools = part('actions'),
+    plots = part('plots'),
+    table = part('table');
+  const title = element('h2'),
+    number = element('span', { className: 'eyebrow' });
+  const lead = part('lead');
+  lead.append(number, title);
+  const previous = action('‹ Previous', () => choose(chapter - 1));
+  const next = action('Next step →', () => choose(chapter + 1));
+  heading.append(lead, previous, next);
+  const tabs = modes.map((name, i) =>
+    action(name, () => {
+      mode = i;
+      render();
+    }),
+  );
+  nav.append(...tabs);
+  guide.append(
+    element('h2', { text: 'Field Guide' }),
+    element('div', { text: 'Guided questions', className: 'eyebrow' }),
+  );
+  const questions = chapters.map((item, i) =>
+    action('0' + String(i + 1) + '   ' + item.title, () => choose(i)),
+  );
+  guide.append(...questions);
+  const pinA = action('Pin as A', () => pin(0)),
+    pinB = action('Pin as B', () => pin(1));
+  const draw = action('Draw line', () =>
+    hooks.drawMode(draw.getAttribute('aria-pressed') !== 'true'),
+  );
+  draw.setAttribute('aria-pressed', 'false');
+  const along = action('Line A–B', () => {
+    cut = pins;
+    request();
+  });
+  const preset = action('Restore example', () => {
+    pins = EXAMPLE;
+    cut = REAL_CUT;
+    hooks.overview();
+    request();
+  });
+  const swap = action('Swap A/B', () => {
+    pins = [pins[1], pins[0]];
+    request();
+  });
+  const real = action('Real axis', () => {
+    cut = REAL_CUT;
+    request();
+  });
+  const viewA = action('Inspect A', () => hooks.inspect(pins[0])),
+    viewB = action('Inspect B', () => hooks.inspect(pins[1]));
+  tools.append(pinA, pinB, viewA, viewB, swap, draw, along, real, preset);
+  below.append(intro, tools, plots);
+  const showStudy = () => mode !== 0 || chapter === 2;
+  function choose(i: number) {
+    if (!chapters[i]) return;
+    chapter = i;
+    if (i === 2) {
+      pins = EXAMPLE;
+      cut = REAL_CUT;
+      result = undefined;
+    }
+    hooks.overview();
+    render();
+  }
+  function pin(index: number) {
+    if (!selection) return;
+    pins = index === 0 ? [selection, pins[1]] : [pins[0], selection];
+    request();
+  }
+  function question() {
+    const item = chapters[chapter] ?? chapters[1];
+    intro.replaceChildren(
+      element('p', {
+        text:
+          chapter === 2 && encodePair(pins) !== encodePair(EXAMPLE)
+            ? 'Custom pair · Switch between iterations and returns, or restore the equal-multiplier example.'
+            : item.description,
+      }),
+    );
+    const links = part('actions');
+    for (const [name, id] of item.entries) {
+      const entry = findCatalogComponent(id);
+      if (entry) links.append(action(name, () => hooks.inspect(entry.center, entry)));
+    }
+    intro.append(links);
+  }
+  function render() {
+    shell.dataset['mode'] = ['guide', 'atlas', 'lab'][mode];
+    shell.dataset['chapter'] = String(chapter);
+    shell.classList.toggle('is-study', showStudy());
+    guide.hidden = mode !== 0;
+    intro.hidden = mode !== 0;
+    previous.hidden = next.hidden = mode !== 0;
+    previous.disabled = chapter === 0;
+    next.disabled = chapter === chapters.length - 1;
+    tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', String(i === mode)));
+    questions.forEach((q, i) => q.setAttribute('aria-pressed', String(i === chapter)));
+    number.textContent =
+      mode === 0
+        ? 'Chapter 0' + String(chapter + 1)
+        : mode === 1
+          ? 'Parameter plane'
+          : 'Pinned points';
+    title.textContent =
+      mode === 0
+        ? (chapters[chapter]?.title ?? 'Field Guide')
+        : mode === 1
+          ? 'Trace a cross-section'
+          : 'Compare attraction rates';
+    tools.hidden = plots.hidden = !showStudy();
+    hooks.drawMode(false);
+    draw.hidden = along.hidden = real.hidden = mode === 2;
+    question();
+    if (showStudy() && !result) request();
+    else display();
+  }
+  function request() {
+    worker?.terminate();
+    worker = undefined;
+    result = undefined;
+    cursor = undefined;
+    plots.textContent = 'Computing cross-section…';
+    table.replaceChildren();
+    hooks.refresh();
+    if (!showStudy()) return;
+    if (mode === 0) question();
+    const task = new Worker(new URL('../worker/study.worker.ts', import.meta.url), {
+      type: 'module',
+      name: 'int-m-study',
+    });
+    worker = task;
+    task.onmessage = ({ data }: MessageEvent<StudyResult>) => {
+      if (worker !== task) return;
+      task.terminate();
+      worker = undefined;
+      result = data;
+      display();
+    };
+    task.onerror = () => {
+      if (worker !== task) return;
+      task.terminate();
+      worker = undefined;
+      plots.replaceChildren(action('Calculation failed · Retry', request));
+    };
+    task.postMessage({ pins, cut, quality: hooks.profile().quality } satisfies StudyRequest);
+  }
+  function display() {
+    table.hidden = !showStudy() || mode === 1;
+    if (showStudy() && result) {
+      const { samples, orbits } = result;
+      table.replaceChildren(comparison(pins, orbits, hooks.profile().label));
+      plots.replaceChildren();
+      if (mode !== 2)
+        plots.append(
+          profile(samples, cut, hooks.inspect, (p) => {
+            cursor = p;
+            hooks.redraw();
+          }),
+        );
+      if (mode !== 1) plots.append(contraction(orbits));
+    }
+    if (mode === 1)
+      plots.append(
+        action('Compare in Laboratory →', () => {
+          mode = 2;
+          render();
+        }),
+      );
+    along.disabled = pins[0].re === pins[1].re && pins[0].im === pins[1].im;
+    hooks.refresh();
+  }
+  const line = part('line'),
+    a = part('pin'),
+    b = part('pin'),
+    dot = part('cursor');
+  a.textContent = 'A';
+  b.textContent = 'B';
+  b.classList.add('is-b');
+  overlay.append(line, dot, a, b);
+  function layout(view: Viewport, size: RasterSize) {
+    overlay.hidden = !showStudy();
+    if (overlay.hidden) return;
+    const project = (p: Complex) => complexToPixel(view, size, p);
+    const place = (node: HTMLElement, p: Complex) => {
+      const { x, y } = project(p);
+      node.style.left = String((100 * x) / size.width) + '%';
+      node.style.top = String((100 * y) / size.height) + '%';
+    };
+    place(a, pins[0]);
+    place(b, pins[1]);
+    line.hidden = dot.hidden = mode === 2 || !cursor;
+    if (line.hidden) return;
+    if (cursor) place(dot, cursor);
+    const start = project(cut[0]),
+      end = project(cut[1]);
+    const dx = ((end.x - start.x) / size.width) * overlay.clientWidth,
+      dy = ((end.y - start.y) / size.height) * overlay.clientHeight;
+    place(line, cut[0]);
+    line.style.width = String(Math.hypot(dx, dy)) + 'px';
+    line.style.transform = 'rotate(' + String(Math.atan2(dy, dx)) + 'rad)';
+  }
+  function select(p?: Complex, o?: OrbitResult) {
+    selection = p;
+    pinA.disabled = pinB.disabled = !p;
+    tick.hidden = o?.status !== 'attracting-cycle';
+    if (o?.status === 'attracting-cycle')
+      tick.style.left = String(100 * stabilityPosition(o.stabilityExponent)) + '%';
+    summary.textContent = o
+      ? explanation(o)
+      : p
+        ? 'Inspecting…'
+        : 'Select a point to inspect its orbit.';
+  }
+  function fragment() {
+    if (mode === 0 && chapter === 1 && pins === EXAMPLE && cut === REAL_CUT) return '';
+    return '#study/' + [mode, chapter, encodePair(pins), encodePair(cut)].join('/');
+  }
+  return {
+    nav,
+    guide,
+    heading,
+    below,
+    overlay,
+    strip,
+    table,
+    layout,
+    select,
+    fragment,
+    setView: (view: string) => {
+      shell.dataset['view'] = view;
+      key.hidden = view !== 'stability';
+    },
+    start: () => {
+      select();
+      render();
+    },
+    draw,
+    trace: (points: Pair) => {
+      cut = points;
+      request();
+    },
+    refreshQuality: request,
+    dispose: () => worker?.terminate(),
+  };
+}

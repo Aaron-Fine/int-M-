@@ -1,3 +1,5 @@
+import { createBranchOverlay } from './branch-overlay';
+import { createWorkspaces } from './workspaces';
 import type { Complex, EvidenceFlag, EvidenceSource, OrbitResult } from '../domain';
 import { DYNAMICS_PORTRAIT_SIZE, type DynamicsPortrait } from '../domain/dynamics-portrait';
 import type {
@@ -105,7 +107,7 @@ interface CanvasPoint {
   readonly y: number;
 }
 
-type InteractionMode = 'pan' | 'region';
+type InteractionMode = 'pan' | 'region' | 'line';
 const RENDER_DELAY_MS = 65;
 /** Quiet time after a settled view before the address bar records it (ADR 0009). */
 const URL_WRITE_DELAY_MS = 500;
@@ -515,11 +517,42 @@ export function mountApplication(host: HTMLElement): () => void {
     className: 'side-panel',
     attributes: { 'aria-label': 'Interpretation' },
   });
-  sidePanel.append(inspector.element, legend.element, catalogPanel.element);
 
   const workspace = element('main', { className: 'workspace' });
   const primary = element('div', { className: 'primary' });
-  primary.append(linkNotice, controls, canvasShell);
+  const study = createWorkspaces(workspace, {
+    inspect: inspectPoint,
+    profile: currentQualityProfile,
+    drawMode: (active) => {
+      if (active) canvasStack.scrollIntoView({ block: 'center' });
+      if (active || state.interactionMode === 'line') setInteractionMode(active ? 'line' : 'pan');
+    },
+    redraw: () => study.layout(state.viewport, dimensions()),
+    overview: () => {
+      resetView();
+      if (state.semanticView !== 'stability') {
+        semanticSelect.value = 'stability';
+        semanticSelect.dispatchEvent(new Event('change'));
+      }
+    },
+    refresh: () => {
+      updateSelectedPointMarker();
+      scheduleUrlWrite();
+    },
+  });
+  const branches = createBranchOverlay(() => branches.layout(state.viewport, dimensions()));
+  canvasStack.insertBefore(branches.canvas, catalogOverlay);
+  header.insertBefore(study.nav, header.lastElementChild);
+  canvasStack.insertBefore(study.overlay, selectedPointMarker);
+  sidePanel.append(
+    study.guide,
+    study.table,
+    branches.controls,
+    inspector.element,
+    legend.element,
+    catalogPanel.element,
+  );
+  primary.append(linkNotice, study.heading, controls, canvasShell, study.strip, study.below);
   workspace.append(primary, sidePanel);
 
   replaceChildren(host, [header, workspace, guidance.element]);
@@ -590,12 +623,9 @@ export function mountApplication(host: HTMLElement): () => void {
     // address keeps its last settled value rather than throwing.
     if (!isEncodableShareState(shareState)) return;
     const search = addressBarSearch(window.location.search, shareState);
-    if (search === window.location.search) return;
-    history.replaceState(
-      history.state,
-      '',
-      `${window.location.pathname}${search}${window.location.hash}`,
-    );
+    const hash = study.fragment() || (location.hash.startsWith('#study/') ? '' : location.hash);
+    if (search === window.location.search && hash === location.hash) return;
+    history.replaceState(history.state, '', `${window.location.pathname}${search}${hash}`);
   }
 
   // The query the page opened with: a refused or adjusted link stays in the
@@ -639,7 +669,8 @@ export function mountApplication(host: HTMLElement): () => void {
       showFeedback('Could not create a link for this view.');
       return;
     }
-    const link = shareLink(window.location.origin, window.location.pathname, shareState);
+    const link =
+      shareLink(window.location.origin, window.location.pathname, shareState) + study.fragment();
     try {
       await navigator.clipboard.writeText(link);
       showFeedback('Link to this view copied.');
@@ -699,6 +730,8 @@ export function mountApplication(host: HTMLElement): () => void {
   }
 
   function updateSelectedPointMarker(size = dimensions()): void {
+    study.layout(state.viewport, size);
+    branches.layout(state.viewport, size);
     if (!state.selectedPoint) {
       selectedPointMarker.hidden = true;
       return;
@@ -895,6 +928,7 @@ export function mountApplication(host: HTMLElement): () => void {
   function resetView(): void {
     // A pan or area selection still in progress would otherwise resume from its saved view.
     cancelPointerSession(false);
+    if (state.interactionMode === 'line') setInteractionMode('pan');
     state.viewport = {
       center: { ...DEFAULT_VIEWPORT.center },
       spanY: DEFAULT_VIEWPORT.spanY,
@@ -906,6 +940,9 @@ export function mountApplication(host: HTMLElement): () => void {
     state.activeInspectionRequestId = 0;
     state.activeChildRequestId = 0;
     inspector.clear();
+    study.select();
+    branches.select();
+    workspace.classList.remove('has-point');
     selectedPointStatus.textContent = 'No point selected.';
     clearPresentationPreview();
     updateCatalogOverlay();
@@ -931,7 +968,7 @@ export function mountApplication(host: HTMLElement): () => void {
     const origin = canvasPoint(event);
     pointerSession = {
       pointerId: event.pointerId,
-      kind: state.interactionMode === 'region' || event.shiftKey ? 'region' : 'pan',
+      kind: event.shiftKey ? 'region' : state.interactionMode,
       origin,
       latest: origin,
       viewport: state.viewport,
@@ -949,6 +986,7 @@ export function mountApplication(host: HTMLElement): () => void {
   function cancelPointerSession(announce: boolean): void {
     const session = pointerSession;
     if (!session) return;
+    if (session.kind === 'line') setInteractionMode('pan');
     if (session.kind === 'pan') {
       state.viewport = session.viewport;
       updateCoordinateReadout();
@@ -963,7 +1001,7 @@ export function mountApplication(host: HTMLElement): () => void {
     canvasShell.classList.remove('explorer--selecting');
     zoomSelection.removeAttribute('style');
     if (announce) {
-      showFeedback(session.kind === 'region' ? 'Area selection cancelled.' : 'Pan cancelled.');
+      showFeedback(session.kind === 'pan' ? 'Pan cancelled.' : 'Selection cancelled.');
     }
   }
 
@@ -997,6 +1035,9 @@ export function mountApplication(host: HTMLElement): () => void {
     }
     const coordinate = formattedSelectedPoint(complexPoint);
     inspector.loading(coordinate, component);
+    study.select(complexPoint);
+    branches.select(component);
+    workspace.classList.add('has-point');
     selectedPointStatus.textContent = `Selected point c = ${coordinate}. Computing evidence.`;
     state.requestId += 1;
     state.activeInspectionRequestId = state.requestId;
@@ -1116,6 +1157,7 @@ export function mountApplication(host: HTMLElement): () => void {
     catalogByName = names;
     catalogPanel.addGroups(groups);
     catalogPanel.setCoreState('ready');
+    branches.load(components);
     const pending = state.pendingCatalogId;
     delete state.pendingCatalogId;
     const component = lookupCatalog(pending);
@@ -1311,6 +1353,10 @@ export function mountApplication(host: HTMLElement): () => void {
 
   const onDocumentKeydown = (event: KeyboardEvent): void => {
     if (event.key !== 'Escape') return;
+    if (!pointerSession && state.interactionMode === 'line') {
+      setInteractionMode('pan');
+      return;
+    }
     if (pointerSession !== undefined) {
       // An active pan or selection keeps Escape for itself.
       event.preventDefault();
@@ -1336,6 +1382,7 @@ export function mountApplication(host: HTMLElement): () => void {
 
   semanticSelect.addEventListener('change', () => {
     state.semanticView = semanticSelect.value as SemanticView;
+    study.setView(state.semanticView);
     semanticDescription.textContent = semanticViewDescription(state.semanticView);
     legend.update(state.semanticView);
     requestSemanticView();
@@ -1343,6 +1390,7 @@ export function mountApplication(host: HTMLElement): () => void {
 
   qualitySelect.addEventListener('change', () => {
     state.qualityProfile = qualitySelect.value as QualityProfileId;
+    study.refreshQuality();
     const profile = currentQualityProfile();
     qualityDescription.textContent = profile.description;
     // Plan §4 recommended framing, driven by the profile's period policy
@@ -1357,13 +1405,17 @@ export function mountApplication(host: HTMLElement): () => void {
 
   function setInteractionMode(mode: InteractionMode): void {
     state.interactionMode = mode;
+    study.draw.setAttribute('aria-pressed', String(mode === 'line'));
+    canvasShell.classList.toggle('drawing-cut', mode === 'line');
     panToolButton.setAttribute('aria-pressed', String(mode === 'pan'));
     regionToolButton.setAttribute('aria-pressed', String(mode === 'region'));
     canvasShell.classList.toggle('explorer--region-tool', mode === 'region');
     interactionHint.textContent =
-      mode === 'region'
-        ? 'Drag a box to zoom · click to inspect'
-        : 'Drag to pan · Shift-drag to zoom area · click to inspect';
+      mode === 'line'
+        ? 'Drag to trace stability · Escape cancels'
+        : mode === 'region'
+          ? 'Drag a box to zoom · click to inspect'
+          : 'Drag to pan · Shift-drag to zoom area · click to inspect';
   }
 
   panToolButton.addEventListener('click', () => setInteractionMode('pan'));
@@ -1412,7 +1464,12 @@ export function mountApplication(host: HTMLElement): () => void {
     const dyCss = (latest.y - pointerSession.origin.y) * rect.height;
     if (Math.hypot(dxCss, dyCss) > 3) state.dragging = true;
     if (!state.dragging) return;
-    if (pointerSession.kind === 'region') {
+    if (pointerSession.kind === 'line') {
+      zoomSelection.style.left = String(pointerSession.origin.x * 100) + '%';
+      zoomSelection.style.top = String(pointerSession.origin.y * 100) + '%';
+      zoomSelection.style.width = String(Math.hypot(dxCss, dyCss)) + 'px';
+      zoomSelection.style.transform = 'rotate(' + String(Math.atan2(dyCss, dxCss)) + 'rad)';
+    } else if (pointerSession.kind === 'region') {
       updateZoomSelection(pointerSession.origin, latest);
     } else {
       const size = dimensions(rect);
@@ -1440,7 +1497,14 @@ export function mountApplication(host: HTMLElement): () => void {
     canvasShell.classList.remove('explorer--selecting');
     zoomSelection.removeAttribute('style');
     const session = pointerSession;
-    if (state.dragging && session.kind === 'region') {
+    if (session.kind === 'line') {
+      setInteractionMode('pan');
+      const size = dimensions();
+      const toPoint = (p: CanvasPoint) =>
+        pixelToComplex(session.viewport, size, p.x * size.width, p.y * size.height);
+      if (state.dragging) study.trace([toPoint(session.origin), toPoint(session.latest)]);
+      else inspectAt(session.origin);
+    } else if (state.dragging && session.kind === 'region') {
       const rect = canvasStack.getBoundingClientRect();
       const widthCss = Math.abs(session.latest.x - session.origin.x) * rect.width;
       const heightCss = Math.abs(session.latest.y - session.origin.y) * rect.height;
@@ -1547,6 +1611,7 @@ export function mountApplication(host: HTMLElement): () => void {
       case 'inspection': {
         if (message.requestId !== state.activeInspectionRequestId) break;
         const coordinate = formattedSelectedPoint(message.result.point);
+        study.select(message.result.point, message.result.orbit);
         inspector.show(
           message.result,
           lookupCatalog(state.selectedCatalogId),
@@ -1619,6 +1684,8 @@ export function mountApplication(host: HTMLElement): () => void {
 
   const resizeObserver = new ResizeObserver(() => scheduleRender());
   resizeObserver.observe(canvasStack);
+  study.setView(state.semanticView);
+  study.start();
   scheduleRender(true);
   restoreFromLink();
 
@@ -1628,6 +1695,7 @@ export function mountApplication(host: HTMLElement): () => void {
     if (urlTimer !== undefined) clearTimeout(urlTimer);
     if (noticeTimer !== undefined) clearTimeout(noticeTimer);
     resizeObserver.disconnect();
+    study.dispose();
     longTaskObserver?.disconnect();
     document.removeEventListener('keydown', onDocumentKeydown);
     workerClient.dispose();
@@ -1843,7 +1911,12 @@ function createInspector(onChild: (rotation: ChildRotation, period: number) => v
     if (orbit.status === 'attracting-cycle') {
       addFact('Detected period', String(orbit.period));
       addFact('Multiplier magnitude', orbit.multiplierMagnitude.toPrecision(7));
-      addFact('Multiplier angle', `${((orbit.multiplierAngle * 180) / Math.PI).toFixed(3)}°`);
+      addFact(
+        'Multiplier angle',
+        orbit.multiplierMagnitude === 0
+          ? 'Undefined at zero'
+          : `${((orbit.multiplierAngle * 180) / Math.PI).toFixed(3)}°`,
+      );
       addFact(
         'Stability exponent κ',
         Number.isFinite(orbit.stabilityExponent) ? orbit.stabilityExponent.toPrecision(7) : '∞',

@@ -15,6 +15,18 @@ The first release will focus on:
 
 Significant Curves, Sharkovsky-order overlays, perturbation rendering, and renormalization coordinates remain research extensions. The architecture will preserve room for them without making the first release carry their complexity.
 
+## Exploring the atlas
+
+The **Field Guide** opens on the three period-three centers. Choose a chapter to return to the overview and try its examples. Select the Rabbit, Corabbit or Airplane and use **Highlight address branch** to show centers sharing its angled internal address prefix. The count includes the selected center and all matching records through the chosen period, even outside the viewport. It measures catalog entries independently of area. Address steps need not be direct attachments.
+
+Switch workspaces without resetting the viewport or selection.
+
+- **Atlas** shows normalized stability along a line. Use **Draw line** and drag on the map, or inspect two points, pin each as A or B and choose **Line A–B**. Move the slider with the arrow keys and choose **Inspect sample** to open point evidence. The horizontal axis measures progress along the line. A worker independently classifies 385 equally spaced points at the selected quality. Gaps separate periods and non-attracting outcomes. Narrow features between samples can be missed.
+- **Laboratory** compares the pins. Switch between iterations and complete returns. Marks show local linear predictions after whole cycles, and dashes show the exponential trend. For the initial pair, both multipliers have magnitude ½. After two iterations the period-one point retains approximately 25% of a small displacement and the period-two point retains 50%. This does not predict individual intermediate steps or transients of the critical orbit.
+- **Which point attracts faster?** brings both plots together in the guide. **Restore example** resets the pins and the cut.
+
+The stability scale maps 1 − exp(−κ) from blue through teal to pale gold. Dark navy bands indicate escape, and a gray checker marks unresolved samples. The map and key share the same ramp. **Copy link** keeps the existing v1 view query and adds an optional `#study/<mode>/<chapter>/<pins>/<cut>` fragment for nondefault workspaces. Modes and chapters use zero-based indices. Each pair contains four comma-separated real and imaginary coordinates. The cursor, clock toggle and branch highlight are temporary.
+
 ## Design principles
 
 - **Interiority first.** The inside of the set is the subject, not empty space behind an escape-time image.
