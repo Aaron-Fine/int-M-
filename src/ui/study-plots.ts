@@ -34,6 +34,30 @@ export function explanation(o: OrbitResult) {
   return `Period ${o.period} · About ${Number((100 * o.multiplierMagnitude).toPrecision(4))}% of a tiny deviation remains after one full return.`;
 }
 
+export function takeaway([a, b]: StudyResult['orbits'], returns: boolean) {
+  const unavailable = (name: string, o: OrbitResult) =>
+    name +
+    ' · ' +
+    explanation(o) +
+    ' Move ' +
+    name +
+    ' into a colored region away from its center.';
+  if (a.status !== 'attracting-cycle' || a.multiplierMagnitude === 0) return unavailable('A', a);
+  if (b.status !== 'attracting-cycle' || b.multiplierMagnitude === 0) return unavailable('B', b);
+  const factor = (o: typeof a) => o.multiplierMagnitude ** (returns ? 2 : 2 / o.period);
+  const x = factor(a),
+    y = factor(b);
+  const verdict =
+    Math.abs(x - y) <= 1e-12
+      ? 'A and B are effectively tied'
+      : (x < y ? 'A' : 'B') + ' attracts faster';
+  const percent = (n: number) => String(Number((n * 100).toPrecision(4))) + '%';
+  const interval = returns ? 'two returns' : 'two iterations';
+  const estimate =
+    !returns && (2 % a.period !== 0 || 2 % b.period !== 0) ? 'average trend' : 'local model';
+  return `${verdict}. After ${interval}, the ${estimate} leaves ${percent(x)} of a tiny deviation at A and ${percent(y)} at B.`;
+}
+
 export function profile(
   samples: OrbitResult[],
   cut: Pair,
@@ -41,10 +65,13 @@ export function profile(
   inspect: (p: Complex) => void,
   sampleIndex: number,
   mark: (p: Complex, index: number) => void,
+  place?: (p: Complex) => void,
 ) {
   const panel = element('div', { className: 'study-plot' });
   const { root, label } = graph(
-    'Normalized attraction along the line. Use the sample slider to inspect each point.',
+    place
+      ? 'Tap the curve or use the slider to move the selected point.'
+      : 'Normalized attraction along the line. Use the sample slider to inspect each point.',
   );
   let d = '',
     previous = 0;
@@ -91,6 +118,7 @@ export function profile(
     mark(point, range.valueAsNumber);
   }
   range.oninput = update;
+  if (place) range.onchange = () => place(current());
   root.addEventListener('click', (event) => {
     const rect = root.getBoundingClientRect();
     range.value = String(
@@ -99,8 +127,10 @@ export function profile(
       ),
     );
     update();
+    place?.(current());
   });
   const pick = button('Inspect sample');
+  pick.hidden = !!place;
   pick.onclick = () => inspect(current());
   const header = element('div', { className: 'cut-heading' });
   header.append(element('h3', { text: 'Stability cross-section' }), source);

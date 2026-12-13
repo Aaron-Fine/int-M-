@@ -536,6 +536,7 @@ export function mountApplication(host: HTMLElement): () => void {
       }
     },
     refresh: () => {
+      updateInteractionHint(state.interactionMode);
       updateSelectedPointMarker();
       updateCatalogOverlay();
       scheduleUrlWrite();
@@ -1433,12 +1434,17 @@ export function mountApplication(host: HTMLElement): () => void {
     panToolButton.setAttribute('aria-pressed', String(mode === 'pan'));
     regionToolButton.setAttribute('aria-pressed', String(mode === 'region'));
     canvasShell.classList.toggle('explorer--region-tool', mode === 'region');
+    updateInteractionHint(mode);
+  }
+
+  function updateInteractionHint(mode: InteractionMode) {
+    const click = study.guided() ? 'click to move the selected point' : 'click to inspect';
     interactionHint.textContent =
       mode === 'line'
         ? 'Drag to trace stability · Escape cancels'
         : mode === 'region'
-          ? 'Drag a box to zoom · click to inspect'
-          : 'Drag to pan · Shift-drag to zoom area · click to inspect';
+          ? 'Drag a box to zoom · ' + click
+          : 'Drag to pan · Shift-drag to zoom area · ' + click;
   }
 
   panToolButton.addEventListener('click', () => setInteractionMode('pan'));

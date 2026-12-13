@@ -740,3 +740,38 @@ body {
     min-height: 2.875rem;
   }
 }
+.point-picker {
+  display: flex;
+  gap: 0.25rem;
+}
+.workspace .point-picker button {
+  min-width: 4rem;
+}
+.workspace .point-picker button:first-child:not([aria-pressed='true']) {
+  color: var(--accent);
+}
+.workspace .point-picker button:last-child:not([aria-pressed='true']) {
+  color: var(--warning);
+}
+.workspace .study-actions .point-picker button:last-child[aria-pressed='true'] {
+  background: var(--warning);
+  border-color: var(--warning);
+  color: var(--page);
+}
+.workspace .study-intro[role='status'] {
+  border-left: 3px solid var(--accent);
+  line-height: 1.5;
+}
+.workspace .study-overlay button.map-handle[aria-pressed='true'] {
+  background: transparent;
+  color: var(--page);
+}
+@media (max-width: 36rem) {
+  .study-actions:has(.point-picker:not([hidden])) {
+    justify-content: space-between;
+  }
+  .study-actions:has(.point-picker:not([hidden])) .point-hint {
+    order: 1;
+    flex-basis: 100%;
+  }
+}

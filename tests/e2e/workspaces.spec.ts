@@ -28,12 +28,17 @@ test('an equal multiplier yields different per-iteration predictions', async ({ 
   await expect(page.locator('.study-plots svg')).toHaveCount(2);
   const b = page.locator('.study-plot .pin-b');
   await expect(b).toContainText('50%');
+  await expect(page.locator('.study-intro')).toContainText('A attracts faster');
+  await expect(page.locator('.study-intro')).toContainText(
+    '25% of a tiny deviation at A and 50% at B',
+  );
   await page.getByRole('button', { name: 'Returns', exact: true }).click();
   await expect(b).toContainText('25%');
+  await expect(page.locator('.study-intro')).toContainText('effectively tied');
   await page.getByLabel('Position along cross-section').press('ArrowRight');
-  await page.getByRole('button', { name: 'Inspect sample' }).click();
+  await expect(page.locator('.study-table')).toContainText('-0.87109375');
   await expect(page.locator('.inspector')).toContainText('Attracting cycle');
-  await page.getByRole('button', { name: 'Set B here' }).click();
+  await expect(page.getByLabel('Position along cross-section')).toBeFocused();
   await page.getByLabel('Cross-section line').selectOption('pins');
   await expect(page.locator('.study-plot small').first()).toContainText('-0.87109375');
   await expect(page).toHaveURL(/#study\/0\/2\/0.1875,0,-0.87109375,0\/0.1875,0,-0.87109375,0$/);
@@ -65,8 +70,9 @@ test('drawing a cut preserves the viewport and Escape cancels', async ({ page })
 });
 test('study modes fit narrow screens and have accessible controls', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
-  for (const name of ['Atlas', 'Laboratory']) {
+  for (const name of ['Atlas', 'Laboratory', 'Field Guide']) {
     await page.getByRole('button', { name, exact: true }).click();
+    if (name === 'Field Guide') await page.getByRole('button', { name: /03 +Which point/ }).click();
     await expect(page.locator('.study-plot svg')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       320,
@@ -109,13 +115,30 @@ test('drag, tap to place and keyboard moves update the same pair', async ({ page
 
 test.describe('touch placement', () => {
   test.use({ hasTouch: true, viewport: { width: 375, height: 800 } });
-  test('tap B then a destination on the map', async ({ page }) => {
+  test('tap to compare repeatedly, change target and reset', async ({ page }) => {
     await page.getByRole('button', { name: /03 +Which point/ }).tap();
-    const marker = page.getByRole('button', { name: 'Move point B' });
-    await marker.tap();
-    await expect(marker).toHaveAttribute('aria-pressed', 'true');
-    await page.locator('.explorer__canvas').tap({ position: { x: 40, y: 60 } });
-    await expect(marker).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.locator('.study-intro')).toContainText('Custom pair');
+    const canvas = page.locator('.explorer__canvas');
+    const intro = page.locator('.study-intro');
+    const table = page.locator('.study-table');
+    await expect(intro).toContainText('A attracts faster');
+    await canvas.tap({ position: { x: 40, y: 60 } });
+    await expect(intro).toContainText('B · Escaped');
+    await expect(table).toContainText('0.1875');
+    const first = await table.innerText();
+    await canvas.tap({ position: { x: 110, y: 60 } });
+    await expect(table).not.toHaveText(first);
+    await expect(table).toContainText('0.1875');
+    await page.locator('.point-picker button').first().tap();
+    await page.locator('.study-plot svg').first().tap();
+    await expect(table.locator('table')).toBeVisible();
+    await expect(table).not.toContainText('0.1875');
+    await page.getByRole('button', { name: 'Reset example' }).tap();
+    await expect(intro).toContainText('A attracts faster');
+    await expect(table).toContainText('0.1875');
+    await expect(table).toContainText('-0.875');
+    await expect(page.locator('.point-picker button').last()).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 });

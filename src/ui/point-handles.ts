@@ -13,6 +13,7 @@ const nameOf = (i: Index) => (i === 0 ? 'A' : 'B');
 
 /** Move the handle during capture. Only a committed position starts a worker job. */
 export function createHandles(actions: Actions) {
+  let guided = false;
   let target: Index | undefined;
   let drag:
     { id: number; index: Index; start: Complex; x: number; y: number; scale: number } | undefined;
@@ -22,23 +23,35 @@ export function createHandles(actions: Actions) {
   const a = handle(0),
     b = handle(1);
   const handles = [a, b] as const;
+  const picker = element('div', {
+    className: 'point-picker',
+    attributes: { role: 'group', 'aria-label': 'Point to move' },
+  });
+  const choices = handles.map((_, i) => {
+    const choice = button(i === 0 ? '● A' : '■ B');
+    choice.onclick = () => arm(i === 0 ? 0 : 1);
+    picker.append(choice);
+    return choice;
+  });
   function announce() {
-    hint.textContent =
-      target === undefined
+    hint.textContent = guided
+      ? `Tap the map or curve to move ${nameOf(target ?? 1)}.`
+      : target === undefined
         ? 'Drag A or B, or tap a marker and then its destination.'
         : `Choose a new spot for ${nameOf(target)}. Tap it again or press Escape to cancel.`;
     handles.forEach((node, i) => node.setAttribute('aria-pressed', String(target === i)));
+    choices.forEach((node, i) => node.setAttribute('aria-pressed', String(target === i)));
   }
   function arm(index: Index) {
-    target = target === index ? undefined : index;
-    if (target !== undefined) actions.inspect(actions.pins()[index]);
+    target = !guided && target === index ? undefined : index;
+    if (!guided && target !== undefined) actions.inspect(actions.pins()[index]);
     announce();
   }
   function cancel() {
-    const active = !!drag || target !== undefined;
+    const active = !!drag || (!guided && target !== undefined);
     const held = drag;
     drag = undefined;
-    target = undefined;
+    if (!guided) target = undefined;
     preview = undefined;
     if (held && handles[held.index].hasPointerCapture(held.id))
       handles[held.index].releasePointerCapture(held.id);
@@ -49,7 +62,7 @@ export function createHandles(actions: Actions) {
   function place(p: Complex) {
     if (target === undefined) return;
     const index = target;
-    cancel();
+    if (!guided) cancel();
     actions.move(index, p);
   }
   function delta(index: Index, start: Complex, x: number, y: number) {
@@ -91,7 +104,7 @@ export function createHandles(actions: Actions) {
       arm(index);
       return;
     }
-    target = undefined;
+    if (!guided) target = undefined;
     announce();
     actions.move(index, point);
     actions.inspect(point);
@@ -130,6 +143,13 @@ export function createHandles(actions: Actions) {
     a,
     b,
     hint,
+    picker,
+    setGuided(value: boolean) {
+      guided = value;
+      picker.hidden = !value;
+      target = value ? 1 : undefined;
+      announce();
+    },
     arm,
     cancel,
     place,

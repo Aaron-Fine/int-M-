@@ -12,7 +12,7 @@ import { complexToPixel } from '../domain/viewport';
 import { button, element } from './dom';
 import { stabilityScale, stabilityPosition } from './legend-model';
 import { parseShareDecimal } from './share-state';
-import { profile, contraction, explanation, coord } from './study-plots';
+import { takeaway, profile, contraction, explanation, coord } from './study-plots';
 import type { QualityProfile } from './view-state';
 
 const modes = ['Field Guide', 'Atlas', 'Laboratory'];
@@ -178,6 +178,7 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     action('0' + String(i + 1) + '   ' + item.title, () => choose(i)),
   );
   guide.append(...questions);
+  const guided = () => mode === 0 && chapter === 2;
   const handles = createHandles({
     pins: () => pins,
     move,
@@ -250,7 +251,8 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     }),
   );
   options.append(element('summary', { text: 'Point options' }), menu);
-  tools.append(handles.hint, options);
+  const reset = action('Reset example', () => choose(2));
+  tools.append(handles.picker, handles.hint, options, reset);
   below.append(intro, tools, plots);
   const showStudy = () => mode !== 0 || chapter === 2;
   function choose(i: number) {
@@ -272,22 +274,27 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     request();
   }
   function move(index: 0 | 1, p: Complex) {
+    if (guided()) handles.arm(index);
     replacePins(index === 0 ? [p, pins[1]] : [pins[0], p]);
   }
   function contextual() {
     useSelection.hidden =
+      guided() ||
       !showStudy() ||
       !selection ||
       pins.some((p) => p.re === selection?.re && p.im === selection.im);
   }
   function question() {
+    if (guided()) {
+      intro.textContent = result
+        ? takeaway(result.orbits, showReturns)
+        : 'Comparing the two points…';
+      return;
+    }
     const item = chapters[chapter] ?? chapters[1];
     intro.replaceChildren(
       element('p', {
-        text:
-          chapter === 2 && encodePair(pins) !== encodePair(EXAMPLE)
-            ? 'Custom pair · Switch between iterations and returns, or restore the equal-multiplier example.'
-            : item.description,
+        text: item.description,
       }),
     );
     const links = part('actions');
@@ -320,6 +327,12 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
         : mode === 1
           ? 'Trace a cross-section'
           : 'Compare attraction rates';
+    handles.setGuided(guided());
+    reset.hidden = !guided();
+    options.hidden = guided();
+    strip.hidden = guided();
+    if (guided()) intro.setAttribute('role', 'status');
+    else intro.removeAttribute('role');
     tools.hidden = plots.hidden = !showStudy();
     hooks.drawMode(false);
     handles.cancel();
@@ -365,6 +378,7 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     plots.setAttribute('aria-busy', 'false');
     table.hidden = !showStudy() || mode === 1;
     const refocus = document.activeElement === source;
+    const refocusSample = guided() && document.activeElement === plots.querySelector('input');
     syncLine();
     if (showStudy() && result) {
       const { samples, orbits } = result;
@@ -372,16 +386,30 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
       plots.replaceChildren();
       if (mode !== 2)
         plots.append(
-          profile(samples, cut, source, hooks.inspect, sampleIndex, (p, index) => {
-            sampleIndex = index;
-            cursor = p;
-            hooks.redraw();
-          }),
+          profile(
+            samples,
+            cut,
+            source,
+            hooks.inspect,
+            sampleIndex,
+            (p, index) => {
+              sampleIndex = index;
+              cursor = p;
+              hooks.redraw();
+            },
+            guided()
+              ? (p) => {
+                  handles.place(p);
+                  hooks.inspect(p);
+                }
+              : undefined,
+          ),
         );
       if (mode !== 1)
         plots.append(
           contraction(orbits, showReturns, (value) => {
             showReturns = value;
+            if (guided()) question();
           }),
         );
     }
@@ -392,6 +420,7 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
           render();
         }),
       );
+    if (refocusSample) plots.querySelector('input')?.focus({ preventScroll: true });
     if (refocus && source.isConnected) source.focus({ preventScroll: true });
     hooks.refresh();
   }
@@ -460,6 +489,7 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
       select();
       render();
     },
+    guided,
     syncLine,
     handles,
     trace: (points: Pair) => {
