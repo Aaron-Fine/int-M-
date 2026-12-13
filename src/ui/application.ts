@@ -524,6 +524,10 @@ export function mountApplication(host: HTMLElement): () => void {
   const primary = element('div', { className: 'primary' });
   const study = createWorkspaces(workspace, {
     inspect: inspectPoint,
+    visit: (entry) => {
+      activateCatalogEntry(entry, true);
+      navigation.map();
+    },
     profile: currentQualityProfile,
     drawMode: (active) => {
       if (active) canvasStack.scrollIntoView({ block: 'center' });
@@ -1161,15 +1165,18 @@ export function mountApplication(host: HTMLElement): () => void {
   }
 
   /** Zooms to a catalog entry and selects it: the catalog panel's action (MI-UX-020). */
-  function activateCatalogEntry(component: CatalogComponent): void {
+  function activateCatalogEntry(component: CatalogComponent, fromGuide = false): void {
     cancelPointerSession(false);
     remember();
     clearPresentationPreview();
-    state.viewport = { center: { ...component.center }, spanY: zoomSpanFor(component) };
+    state.viewport = {
+      center: { ...component.center },
+      spanY: fromGuide && component.period === 1 ? 1.6 : zoomSpanFor(component),
+    };
     updateCoordinateReadout();
     inspectPoint(component.center, component);
     showFeedback(`Zoomed to ${component.label}.`);
-    catalogPanel.confirm(component);
+    if (!fromGuide) catalogPanel.confirm(component);
     scheduleRender(true);
   }
 
@@ -2254,6 +2261,7 @@ const LENS_TICKS: readonly (readonly [number, number])[] = [
   [2, 3],
   [1, 4],
   [3, 4],
+  [1, 8],
   [1, 5],
   [2, 5],
   [3, 5],
@@ -2297,11 +2305,13 @@ function componentLens(
     svg.append(
       svgElement('circle', { class: 'lens__tick', cx: x.toFixed(2), cy: y.toFixed(2), r: '2.5' }),
     );
-    if (q <= 4) {
+    if (q <= 4 || q === 8) {
       const child = button('', { className: 'lens__child' });
       child.setAttribute('aria-label', `Zoom to the ${p}/${q} child, period ${q * period}`);
-      child.style.left = `${((x + 100) / 2).toFixed(2)}%`;
-      child.style.top = `${((y + 100) / 2).toFixed(2)}%`;
+      child.title = `${p}/${q} turn per return · ${period} × ${q} = period ${q * period}`;
+      const [hx, hy] = point(radius + 8, theta);
+      child.style.left = `${((hx + 100) / 2).toFixed(2)}%`;
+      child.style.top = `${((hy + 100) / 2).toFixed(2)}%`;
       child.addEventListener('click', () => onChild({ numerator: p, denominator: q }, period));
       plane.append(child);
       const [lx, ly] = point(radius + 16, theta);
@@ -2344,14 +2354,31 @@ function componentLens(
 
   plane.prepend(svg);
   const figure = element('figure', { className: 'lens' });
-  figure.append(
-    element('h3', { className: 'eyebrow', text: 'Component lens' }),
-    plane,
-    element('figcaption', {
-      className: 'lens__caption',
-      text: 'This component as the disk of its multiplier λ: the dot is this point; rings are |λ| = ¼, ½, ¾; p/q marks where child components attach; select one to zoom to that child. The multiplier view draws the same rings and rays.',
+  const caption = element('figcaption', { className: 'lens__caption' });
+  caption.append(
+    element('p', {
+      text: `One return takes ${period} ${period === 1 ? 'step' : 'steps'}. The dot shows how a tiny deviation changes after that return. Its distance from the center gives the fraction left. The rings mark 25%, 50% and 75%.`,
+    }),
+    element('strong', { text: 'Choose a fraction to visit a child' }),
+    element('p', {
+      text: `From period ${period}, 1/2 leads to period ${2 * period}, 1/4 to period ${4 * period} and 1/8 to period ${8 * period}.`,
     }),
   );
+  const why = element('details');
+  why.append(
+    element('summary', { text: 'Why does the period multiply?' }),
+    element('p', {
+      text: `The multiplier λ describes both shrinking and turning. At the rim, |λ| = 1. At 1/4, a tiny deviation turns 90° per return. Four returns bring its direction back, taking 4 × ${period} = ${4 * period} steps. The satellite cycle that appears there has that period.`,
+    }),
+    element('p', {
+      text: 'At 1/8 the turn is 45°, so it takes eight returns. For a reduced fraction p/q, the turn is p/q of a circle and q is the first number of returns that restores the direction. That is why 1/4 and 3/4 lead to different children of the same period.',
+    }),
+    element('p', {
+      text: 'These are angles in the multiplier disk. The corresponding attachment points on the map need not be evenly spaced.',
+    }),
+  );
+  caption.append(why);
+  figure.append(element('h3', { className: 'eyebrow', text: 'Component lens' }), plane, caption);
   return figure;
 }
 

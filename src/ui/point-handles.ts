@@ -35,7 +35,7 @@ export function createHandles(actions: Actions) {
   });
   function announce() {
     hint.textContent = guided
-      ? `Tap the map or curve to move ${nameOf(target ?? 1)}.`
+      ? `Click the map to move ${nameOf(target ?? 1)}.`
       : target === undefined
         ? 'Drag A or B, or tap a marker and then its destination.'
         : `Choose a new spot for ${nameOf(target)}. Tap it again or press Escape to cancel.`;

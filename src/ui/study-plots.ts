@@ -61,6 +61,19 @@ export function takeaway([a, b]: StudyResult['orbits'], returns: boolean) {
   return `${verdict}. After ${interval}, the ${estimate} leaves ${percent(x)} of a tiny deviation at A and ${percent(y)} at B.`;
 }
 
+function sampleReading(point: Complex, o: OrbitResult) {
+  if (o.status === 'escaped')
+    return `No stability estimate. The orbit escaped at step ${o.escapeIteration}, so it cannot settle into an attracting cycle.`;
+  if (o.status === 'unresolved') {
+    if (point.im === 0 && [-1.25, -0.75, 0.25].includes(point.re))
+      return 'No stability estimate. This is a neutral boundary where |λ| = 1. There is no attracting cycle here.';
+    return `No stability estimate. After ${o.iterations} steps the orbit had neither escaped nor shown a verifiable attracting cycle. Slow attraction and long periods can exceed the search limit. Try Detailed quality or a nearby sample.`;
+  }
+  const shrink = 100 * stabilityPosition(o.stabilityExponent);
+  const percent = shrink < 100 && shrink >= 99.995 ? '>99.99' : String(Number(shrink.toFixed(2)));
+  return `Period ${o.period} · ${percent}% average shrinkage per iteration. ${o.multiplierMagnitude === 0 ? 'At this center the linear term vanishes.' : `After a full return, about ${Number((100 * o.multiplierMagnitude).toPrecision(4))}% remains.`}`;
+}
+
 export function profile(
   samples: OrbitResult[],
   cut: Pair,
@@ -97,7 +110,13 @@ export function profile(
     'stroke-dasharray': '4 3',
     'stroke-width': 2,
   });
-  root.append(cursor);
+  const sampleDot = svg('circle', {
+    r: 4.5,
+    fill: gold,
+    stroke: 'var(--page)',
+    'stroke-width': 1.5,
+  });
+  root.append(cursor, sampleDot);
   const range = element('input', {
     attributes: {
       type: 'range',
@@ -116,7 +135,12 @@ export function profile(
       x = 48 + (412 * range.valueAsNumber) / (samples.length - 1);
     cursor.setAttribute('x1', String(x));
     cursor.setAttribute('x2', String(x));
-    readout.textContent = 'c = ' + coord(point) + ' · ' + explanation(o);
+    sampleDot.setAttribute('visibility', o.status === 'attracting-cycle' ? 'visible' : 'hidden');
+    if (o.status === 'attracting-cycle') {
+      sampleDot.setAttribute('cx', String(x));
+      sampleDot.setAttribute('cy', String(128 - 110 * stabilityPosition(o.stabilityExponent)));
+    }
+    readout.textContent = 'c = ' + coord(point) + ' · ' + sampleReading(point, o);
     range.setAttribute('aria-valuetext', readout.textContent);
     mark(point, range.valueAsNumber);
   }
@@ -141,19 +165,26 @@ export function profile(
   header.append(element('h3', { text: 'Stability cross-section' }), source);
   panel.append(
     header,
+    element('p', {
+      className: 'plot-reading',
+      text: 'Higher means faster attraction. Height shows how much a tiny deviation shrinks per iteration on average.',
+    }),
     element('small', {
       text:
-        '1 − exp(−κ) · ' +
+        (source.value === 'pins' ? 'A → B · ' : '') +
         coord(cut[0]) +
         ' to ' +
         coord(cut[1]) +
-        ' · Gaps separate periods or missing attraction estimates.' +
+        ' · Horizontal position runs from 0% to 100% along this line.' +
         (place ? '' : ' Click the curve to inspect.'),
     }),
     root,
     range,
     readout,
     pick,
+    element('small', {
+      text: 'Gaps mark a change of period or a sample with no verified attraction. Select the gap to check its status. Height = 1 − exp(−κ).',
+    }),
   );
   update();
   return panel;
@@ -237,6 +268,10 @@ export function contraction(
   panel.append(
     element('h3', { text: 'Local deviation remaining' }),
     control,
+    element('p', {
+      className: 'plot-reading',
+      text: 'Lower means faster attraction. Compare the fraction left at the same time.',
+    }),
     body,
     element('small', {
       text: 'Markers show complete returns. Dashes show the local linear trend. Individual steps can expand.',

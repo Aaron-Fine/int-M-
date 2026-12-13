@@ -63,6 +63,8 @@ test('UI state: catalog overlay on the default view', async ({ page }) => {
 
 test('UI state: a selected catalog marker and its evidence', async ({ page }) => {
   await openSettled(page, '/');
+  // The Rabbit is a named example in Chapter 2. Include its sibling labels in this view.
+  await page.getByRole('button', { name: 'Next step' }).click();
   const rabbit = page.getByRole('button', { name: 'Inspect 1/3-bulb (Douady rabbit), period 3' });
   await rabbit.focus();
   await rabbit.press('Enter');

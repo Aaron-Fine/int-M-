@@ -253,7 +253,8 @@ body {
 }
 .study-line {
   transform-origin: left center;
-  height: 3px;
+  height: 4px;
+  box-shadow: 0 0 2px var(--page);
   border-width: 1px 0;
 }
 /* Keep the exact center visible below a generous touch handle. */
@@ -914,4 +915,34 @@ body {
   border-radius: 0.3rem;
   color: var(--ink);
   text-align: center;
+}
+
+.study-line.is-fixed {
+  background: repeating-linear-gradient(to right, var(--warning) 0 6px, transparent 6px 10px);
+}
+.plot-reading {
+  grid-column: 2;
+  margin: 0.45rem 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.study-readout,
+.study-plot small {
+  overflow-wrap: anywhere;
+}
+.lens__caption {
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+.lens__caption p {
+  margin: 0.5rem 0 0.8rem;
+}
+.lens__caption strong {
+  color: var(--ink);
+}
+.lens__caption summary {
+  cursor: pointer;
+  color: var(--accent);
+  padding: 0.5rem 0;
 }

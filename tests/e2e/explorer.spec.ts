@@ -1429,7 +1429,7 @@ test.describe('Mandelbrot Interiority explorer', () => {
     await page.goto('/?v=1&c=-0.75,0&s=2.5&view=multiplier&q=balanced&sel=-0.4,0.3');
     const lens = page.locator('.inspector .lens');
     await expect(lens).toBeVisible();
-    await expect(lens.locator('.lens__child')).toHaveCount(5);
+    await expect(lens.locator('.lens__child')).toHaveCount(6);
     await expectNoAccessibilityViolations(page);
 
     // The 1/3 child of the main cardioid is the rabbit, which the catalog names.

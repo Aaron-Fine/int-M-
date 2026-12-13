@@ -2,6 +2,7 @@ import { createHandles } from './point-handles';
 import { findCatalogComponent, type CatalogComponent } from '../catalog/components';
 import {
   EXAMPLE,
+  interpolate,
   REAL_CUT,
   type Pair,
   type StudyRequest,
@@ -20,7 +21,7 @@ const chapters = [
   {
     title: 'What is a cycle?',
     description:
-      'Start at a bright center. The period counts how many steps it takes zero to return to itself there. Inspect the numbered orbit in the dynamical plane.',
+      'Choose a center to zoom in. In the main cardioid, 0 returns in one step. At the Basilica center, it takes two. Count the points in the dynamical plane.',
     entries: [
       ['Main cardioid', 'mi-p1-main'],
       ['Basilica', 'mi-p2-basilica'],
@@ -57,6 +58,7 @@ const chapters = [
 interface Hooks {
   inspect: (point: Complex, component?: CatalogComponent) => void;
   overview: () => void;
+  visit: (entry: CatalogComponent) => void;
   profile: () => QualityProfile;
   changed: () => void;
   navigate: () => void;
@@ -133,9 +135,11 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
   const hash = location.hash.slice(0, 256).split('/');
   const restore = hash[0] === '#study';
   let mode = restore && ['1', '2'].includes(hash[1] ?? '') ? Number(hash[1]) : 0;
-  let chapter = restore && ['0', '1', '2', '3'].includes(hash[2] ?? '') ? Number(hash[2]) : 1;
+  let chapter = restore && ['0', '1', '2', '3'].includes(hash[2] ?? '') ? Number(hash[2]) : 0;
   let pins: Pair = restore ? (readPair(hash[3]) ?? EXAMPLE) : EXAMPLE;
-  let cut: Pair = restore ? (readPair(hash[4]) ?? REAL_CUT) : REAL_CUT;
+  const savedCut = restore ? readPair(hash[4]) : undefined;
+  // Keep linked endpoints by reference. Explicit fixed sections stay fixed when a pin moves.
+  let cut = savedCut && encodePair(savedCut) !== encodePair(pins) ? savedCut : pins;
   let selection: Complex | undefined;
   let worker: Worker | undefined;
   let cursor: Complex | undefined;
@@ -230,7 +234,7 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     if (value === 'custom') option.disabled = true;
     source.append(option);
   }
-  const follows = () => encodePair(cut) === encodePair(pins);
+  const follows = () => cut === pins;
   function syncLine(active = false) {
     source.value = active
       ? 'draw'
@@ -259,18 +263,10 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     option('Move A', () => handles.arm(0)),
     option('Move B', () => handles.arm(1)),
     option('Swap A and B', () => replacePins([pins[1], pins[0]])),
-    option('Restore example', () => {
-      handles.cancel();
-      sampleIndex = 96;
-      showReturns = false;
-      pins = EXAMPLE;
-      cut = REAL_CUT;
-      hooks.overview();
-      request();
-    }),
+    option('Restore example', restoreExample),
   );
   options.append(element('summary', { text: 'Point options' }), menu);
-  const reset = action('Reset example', () => choose(2));
+  const reset = action('Reset example', restoreExample);
   tools.append(handles.picker, handles.hint, options, reset);
   below.append(intro, tools, plots);
   plots.addEventListener('keydown', (event) => {
@@ -294,15 +290,17 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
   function choose(i: number) {
     if (!chapters[i]) return;
     chapter = i;
-    if (i === 2) {
-      sampleIndex = 96;
-      showReturns = false;
-      pins = EXAMPLE;
-      cut = REAL_CUT;
-      result = undefined;
-    }
-    hooks.overview();
     render();
+  }
+  function restoreExample() {
+    handles.cancel();
+    handles.setGuided(guided());
+    sampleIndex = 96;
+    showReturns = false;
+    pins = EXAMPLE;
+    cut = pins;
+    hooks.overview();
+    request();
   }
   function replacePins(pair: Pair) {
     if (follows()) cut = pair;
@@ -327,7 +325,7 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
         : 'Comparing the two points…';
       return;
     }
-    const item = chapters[chapter] ?? chapters[1];
+    const item = chapters[chapter] ?? chapters[0];
     intro.replaceChildren(
       element('p', {
         text: item.description,
@@ -336,7 +334,7 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     const links = part('actions');
     for (const [name, id] of item.entries) {
       const entry = findCatalogComponent(id);
-      if (entry) links.append(action(name, () => hooks.inspect(entry.center, entry)));
+      if (entry) links.append(action(name, () => hooks.visit(entry)));
     }
     intro.append(links);
   }
@@ -435,7 +433,7 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
               cursor = p;
               hooks.redraw();
             },
-            guided()
+            guided() && !follows()
               ? (p) => {
                   handles.place(p);
                   hooks.inspect(p);
@@ -480,17 +478,23 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     const visiblePins = handles.display(view);
     place(handles.a, visiblePins[0]);
     place(handles.b, visiblePins[1]);
-    line.hidden = dot.hidden = mode === 2 || !cursor;
+    line.hidden = mode === 2;
+    dot.hidden = line.hidden || !cursor;
+    line.classList.toggle('is-fixed', !follows());
     if (line.hidden) return;
-    if (cursor) place(dot, cursor);
     const endpoints = follows() ? visiblePins : cut;
+    if (cursor)
+      place(
+        dot,
+        follows() && visiblePins !== pins ? interpolate(endpoints, sampleIndex / 384) : cursor,
+      );
     const start = project(endpoints[0]),
       end = project(endpoints[1]);
     const dx = ((end.x - start.x) / size.width) * overlay.clientWidth,
       dy = ((end.y - start.y) / size.height) * overlay.clientHeight;
     place(line, endpoints[0]);
     line.style.width = String(Math.hypot(dx, dy)) + 'px';
-    line.style.transform = 'rotate(' + String(Math.atan2(dy, dx)) + 'rad)';
+    line.style.transform = 'translateY(-50%) rotate(' + String(Math.atan2(dy, dx)) + 'rad)';
   }
   function select(p?: Complex, o?: OrbitResult) {
     selection = p;
@@ -508,9 +512,9 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
   function fragment() {
     if (
       mode === 0 &&
-      chapter === 1 &&
+      chapter === 0 &&
       pins === EXAMPLE &&
-      cut === REAL_CUT &&
+      cut === pins &&
       !showReturns &&
       sampleIndex === 96
     )

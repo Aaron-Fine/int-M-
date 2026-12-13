@@ -11,7 +11,9 @@ test.beforeEach(async ({ page }) => {
 test('guide links the catalog prefix to a real center and preserves it across modes', async ({
   page,
 }) => {
+  await page.getByRole('button', { name: 'Next step' }).click();
   await page.getByRole('button', { name: 'Rabbit · 1/3', exact: true }).click();
+  await expect(page.locator('.coordinates__magnification')).not.toHaveText('1.00×');
   await page.getByRole('button', { name: 'Highlight address branch' }).click();
   await expect(page.locator('.study-branches')).toContainText('574 of 4016');
   await page.getByLabel('Maximum catalog period').selectOption('3');
@@ -35,6 +37,8 @@ test('an equal multiplier yields different per-iteration predictions', async ({ 
   await page.getByRole('button', { name: 'Returns', exact: true }).click();
   await expect(b).toContainText('25%');
   await expect(page.locator('.study-intro')).toContainText('effectively tied');
+  await page.getByLabel('Cross-section line').selectOption('real');
+  await expect(page.locator('.study-plots')).toHaveAttribute('aria-busy', 'false');
   await page.getByLabel('Position along cross-section').press('ArrowRight');
   await expect(page.locator('.study-table')).toContainText('-0.87109375');
   await expect(page.locator('.inspector')).toContainText('Attracting cycle');
@@ -64,7 +68,7 @@ test('drawing a cut preserves the viewport and Escape cancels', async ({ page })
   const draw = page.getByLabel('Cross-section line');
   await draw.selectOption('draw');
   await page.keyboard.press('Escape');
-  await expect(draw).toHaveValue('real');
+  await expect(draw).toHaveValue('pins');
   await draw.selectOption('draw');
   const box = await page.locator('.explorer__canvas').boundingBox();
   if (!box) throw Error('Missing canvas');
@@ -73,7 +77,7 @@ test('drawing a cut preserves the viewport and Escape cancels', async ({ page })
   await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.65, { steps: 3 });
   await page.mouse.up();
   await expect(draw).toHaveValue('custom');
-  await expect(page.locator('.study-plot small')).not.toContainText('-1.25 to 0.25');
+  await expect(page.locator('.study-plot small').first()).not.toContainText('A → B');
   await expect(page.getByRole('button', { name: 'Reset', exact: true })).toBeDisabled();
 });
 test('study modes fit narrow screens and have accessible controls', async ({ page }) => {
@@ -137,6 +141,8 @@ test.describe('touch placement', () => {
     await canvas.tap({ position: { x: 110, y: 60 } });
     await expect(table).not.toHaveText(first);
     await expect(table).toContainText('0.1875');
+    await page.getByLabel('Cross-section line').selectOption('real');
+    await expect(page.locator('.study-plots')).toHaveAttribute('aria-busy', 'false');
     await page.locator('.point-picker button').first().tap();
     await page.locator('.study-plot svg').first().tap();
     await expect(table.locator('table')).toBeVisible();
@@ -204,6 +210,8 @@ test('switch workspaces by keyboard and pin a sample without leaving the slider'
   const nav = page.getByRole('navigation', { name: 'Workspace' });
   await nav.getByRole('button', { name: 'Field Guide' }).press('ArrowRight');
   await expect(nav.getByRole('button', { name: 'Atlas' })).toBeFocused();
+  await page.getByLabel('Cross-section line').selectOption('real');
+  await expect(page.locator('.study-plots')).toHaveAttribute('aria-busy', 'false');
   const slider = page.getByLabel('Position along cross-section');
   await slider.press('ArrowRight');
   await slider.press('a');
@@ -215,4 +223,54 @@ test('switch workspaces by keyboard and pin a sample without leaving the slider'
   await page.locator('.study-plot svg').click();
   await expect(slider).not.toHaveValue('97');
   await expect(page.locator('.study-strip')).toContainText('Period 1');
+});
+
+test('only named destinations change the view while reading chapters', async ({ page }) => {
+  const prev = page.getByRole('button', { name: /Previous/ });
+  await expect(prev).toBeDisabled();
+  await page.locator('.study-intro').getByText('Basilica', { exact: true }).click();
+  const zoom = page.locator('.coordinates__magnification');
+  const center = page.locator('.coordinates__center');
+  await expect(zoom).not.toHaveText('1.00×');
+  const z = await zoom.innerText(),
+    c = await center.innerText();
+  const next = page.getByRole('button', { name: 'Next step' });
+  for (const step of [next, next, prev, prev]) {
+    await step.click();
+    await expect(zoom).toHaveText(z);
+    await expect(center).toHaveText(c);
+  }
+  await expect(prev).toBeDisabled();
+});
+
+test('the guide tracks both pins and explains a neutral real-axis sample', async ({ page }) => {
+  await page.getByRole('button', { name: /03 +Which point/ }).click();
+  const source = page.getByLabel('Cross-section line');
+  await expect(source).toHaveValue('pins');
+  const line = page.locator('.study-line');
+  const initial = await line.getAttribute('style');
+  await page.locator('.explorer__canvas').click({ position: { x: 80, y: 80 } });
+  await expect(line).not.toHaveAttribute('style', initial ?? '');
+  await expect(page).toHaveURL(/#study\/0\/2\/([^/]+)\/\1$/);
+  await page.getByRole('button', { name: 'Atlas', exact: true }).click();
+  await source.selectOption('real');
+  await expect(page.locator('.study-plots')).toHaveAttribute('aria-busy', 'false');
+  const reading = page.locator('.study-readout');
+  await expect(reading).toContainText('29.29% average shrinkage');
+  const slider = page.getByLabel('Position along cross-section');
+  await slider.evaluate((node: HTMLInputElement) => {
+    node.value = '128';
+    node.dispatchEvent(new Event('input'));
+  });
+  await expect(reading).toContainText('neutral boundary');
+});
+
+test('the eighth-turn lens opens the predicted satellite', async ({ page }) => {
+  await page.goto(
+    '/?v=1&c=-0.999443872065674,0.2653875324684073&s=0.0757284784600279&view=stability&q=detailed&sel=-0.999443872065674,0.2653875324684073#study/0/3',
+  );
+  await page.locator('.lens summary').click();
+  await expect(page.locator('.lens')).toContainText('45°');
+  await page.getByRole('button', { name: 'Zoom to the 1/8 child, period 64' }).click();
+  await expect(page.locator('.feedback')).toContainText('Zoomed to the 1/8 child, period 64');
 });
