@@ -41,13 +41,21 @@ test('an equal multiplier yields different per-iteration predictions', async ({ 
   await expect(page.getByLabel('Position along cross-section')).toBeFocused();
   await page.getByLabel('Cross-section line').selectOption('pins');
   await expect(page.locator('.study-plot small').first()).toContainText('-0.87109375');
-  await expect(page).toHaveURL(/#study\/0\/2\/0.1875,0,-0.87109375,0\/0.1875,0,-0.87109375,0$/);
+  await expect(page).toHaveURL(
+    /#study\/0\/2\/0.1875,0,-0.87109375,0\/0.1875,0,-0.87109375,0\/returns\/97$/,
+  );
   await expect(page.getByRole('button', { name: 'Returns', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
   await expect(page.getByLabel('Position along cross-section')).toHaveValue('97');
   await page.reload();
+  await expect(page.locator('.guidance')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Returns', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByLabel('Position along cross-section')).toHaveValue('97');
   await expect(page.locator('.study-table')).toContainText('-0.87109375');
   await expect(page.locator('.study-plot small').first()).toContainText('-0.87109375');
 });
@@ -73,7 +81,8 @@ test('study modes fit narrow screens and have accessible controls', async ({ pag
   for (const name of ['Atlas', 'Laboratory', 'Field Guide']) {
     await page.getByRole('button', { name, exact: true }).click();
     if (name === 'Field Guide') await page.getByRole('button', { name: /03 +Which point/ }).click();
-    await expect(page.locator('.study-plot svg')).toBeVisible();
+    await expect(page.locator('.study-plot svg')).toHaveCount(name === 'Field Guide' ? 2 : 1);
+    await expect(page.locator('.study-plot svg').first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       320,
     );
@@ -141,4 +150,65 @@ test.describe('touch placement', () => {
       'true',
     );
   });
+});
+
+test('keyboard search, evidence, legend and map history form a round trip', async ({ page }) => {
+  const map = page.locator('.explorer__canvas');
+  await expect(map).toBeFocused();
+  await page.keyboard.press('Control+k');
+  const find = page.getByRole('searchbox', { name: 'Find a component' });
+  await expect(find).toBeFocused();
+  await find.fill('rabbit');
+  await find.press('ArrowDown');
+  await expect(page.locator('.catalog-find__results button').first()).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(find).toBeFocused();
+  await find.press('Enter');
+  await expect(map).toBeFocused();
+  await expect(page.locator('.inspector')).toContainText('Douady rabbit');
+  const mag = page.locator('.coordinates__magnification');
+  await expect(mag).not.toHaveText('1.00×');
+  await map.press('e');
+  await expect(page.locator('.inspector')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(map).toBeFocused();
+  await map.press('l');
+  await expect(page.locator('.legend')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(map).toBeFocused();
+  await map.press('Backspace');
+  await expect(mag).toHaveText('1.00×');
+  await expect(page.locator('.inspector')).not.toContainText('Douady rabbit');
+  await expect(page.locator('.map-navigation').getByText('Back')).toBeDisabled();
+});
+
+test('double-click zoom and Back return to the selected point', async ({ page }) => {
+  const map = page.locator('.explorer__canvas');
+  const mag = page.locator('.coordinates__magnification');
+  await map.dblclick({ position: { x: 92, y: 80 } });
+  await expect(mag).toHaveText('4.00×');
+  await page.locator('.map-navigation').getByText('Back').click();
+  await expect(mag).toHaveText('1.00×');
+  await expect(page.locator('.inspector')).toContainText('Escaped');
+  await map.press('z');
+  await expect(mag).toHaveText('4.00×');
+});
+
+test('switch workspaces by keyboard and pin a sample without leaving the slider', async ({
+  page,
+}) => {
+  const nav = page.getByRole('navigation', { name: 'Workspace' });
+  await nav.getByRole('button', { name: 'Field Guide' }).press('ArrowRight');
+  await expect(nav.getByRole('button', { name: 'Atlas' })).toBeFocused();
+  const slider = page.getByLabel('Position along cross-section');
+  await slider.press('ArrowRight');
+  await slider.press('a');
+  await expect(page.locator('.study-plots')).toHaveAttribute('aria-busy', 'false');
+  await expect(slider).toBeFocused();
+  await nav.getByRole('button', { name: 'Atlas' }).press('ArrowRight');
+  await expect(page.locator('.study-table')).toContainText('-0.87109375');
+  await nav.getByRole('button', { name: 'Laboratory' }).press('ArrowLeft');
+  await page.locator('.study-plot svg').click();
+  await expect(slider).not.toHaveValue('97');
+  await expect(page.locator('.study-strip')).toContainText('Period 1');
 });

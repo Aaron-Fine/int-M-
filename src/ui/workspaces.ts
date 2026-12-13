@@ -58,6 +58,8 @@ interface Hooks {
   inspect: (point: Complex, component?: CatalogComponent) => void;
   overview: () => void;
   profile: () => QualityProfile;
+  changed: () => void;
+  navigate: () => void;
   refresh: () => void;
   redraw: () => void;
   drawMode: (active: boolean) => void;
@@ -110,6 +112,10 @@ function comparison(pins: Pair, orbits: StudyResult['orbits'], quality: string) 
   );
   return table;
 }
+function readSample(value: string | undefined) {
+  const sample = Number(value);
+  return value && Number.isInteger(sample) && sample >= 0 && sample <= 384 ? sample : 96;
+}
 function readPair(raw: string | undefined): Pair | undefined {
   if (!raw) return;
   const [a, b, c, d] = raw.split(',').map(parseShareDecimal);
@@ -133,8 +139,8 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
   let selection: Complex | undefined;
   let worker: Worker | undefined;
   let cursor: Complex | undefined;
-  let showReturns = false;
-  let sampleIndex = 96;
+  let showReturns = restore && hash[5] === 'returns';
+  let sampleIndex = readSample(restore ? hash[6] : undefined);
   let result: StudyResult | undefined;
   const nav = element('nav', { className: 'study-nav', attributes: { 'aria-label': 'Workspace' } });
   const guide = part('guide'),
@@ -170,6 +176,19 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     }),
   );
   nav.append(...tabs);
+  nav.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+    event.preventDefault();
+    const next =
+      tabs[
+        (tabs.indexOf(event.target as HTMLButtonElement) +
+          (event.key === 'ArrowRight' ? 1 : -1) +
+          tabs.length) %
+          tabs.length
+      ];
+    next?.focus();
+    next?.click();
+  });
   guide.append(
     element('h2', { text: 'Field Guide' }),
     element('div', { text: 'Guided questions', className: 'eyebrow' }),
@@ -254,6 +273,23 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
   const reset = action('Reset example', () => choose(2));
   tools.append(handles.picker, handles.hint, options, reset);
   below.append(intro, tools, plots);
+  plots.addEventListener('keydown', (event) => {
+    if (
+      mode !== 1 ||
+      !(event.target instanceof HTMLInputElement) ||
+      !cursor ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey
+    )
+      return;
+    if (event.key === 'a' || event.key === 'b') {
+      event.preventDefault();
+      const point = cursor;
+      move(event.key === 'a' ? 0 : 1, point);
+      hooks.inspect(point);
+    }
+  });
   const showStudy = () => mode !== 0 || chapter === 2;
   function choose(i: number) {
     if (!chapters[i]) return;
@@ -305,6 +341,7 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     intro.append(links);
   }
   function render() {
+    hooks.navigate();
     shell.dataset['mode'] = ['guide', 'atlas', 'lab'][mode];
     shell.dataset['chapter'] = String(chapter);
     shell.classList.toggle('is-study', showStudy());
@@ -378,7 +415,7 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     plots.setAttribute('aria-busy', 'false');
     table.hidden = !showStudy() || mode === 1;
     const refocus = document.activeElement === source;
-    const refocusSample = guided() && document.activeElement === plots.querySelector('input');
+    const refocusSample = document.activeElement === plots.querySelector('input');
     syncLine();
     if (showStudy() && result) {
       const { samples, orbits } = result;
@@ -393,6 +430,7 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
             hooks.inspect,
             sampleIndex,
             (p, index) => {
+              if (sampleIndex !== index) hooks.changed();
               sampleIndex = index;
               cursor = p;
               hooks.redraw();
@@ -408,6 +446,7 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
       if (mode !== 1)
         plots.append(
           contraction(orbits, showReturns, (value) => {
+            if (showReturns !== value) hooks.changed();
             showReturns = value;
             if (guided()) question();
           }),
@@ -467,8 +506,19 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
         : 'Select a point to inspect its orbit.';
   }
   function fragment() {
-    if (mode === 0 && chapter === 1 && pins === EXAMPLE && cut === REAL_CUT) return '';
-    return '#study/' + [mode, chapter, encodePair(pins), encodePair(cut)].join('/');
+    if (
+      mode === 0 &&
+      chapter === 1 &&
+      pins === EXAMPLE &&
+      cut === REAL_CUT &&
+      !showReturns &&
+      sampleIndex === 96
+    )
+      return '';
+    const path = [mode, chapter, encodePair(pins), encodePair(cut)];
+    if (showReturns || sampleIndex !== 96)
+      path.push(showReturns ? 'returns' : 'iterations', sampleIndex);
+    return '#study/' + path.join('/');
   }
   return {
     nav,
@@ -490,6 +540,13 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
       render();
     },
     guided,
+    pick: (index: 0 | 1) => {
+      if (guided()) handles.arm(index);
+      else if (mode !== 0) {
+        if (selection) assign(index);
+        else handles.arm(index);
+      }
+    },
     syncLine,
     handles,
     trace: (points: Pair) => {

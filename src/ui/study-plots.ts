@@ -7,7 +7,10 @@ export const coord = (p: Complex) =>
   p.im === 0 ? String(p.re) : `${p.re} ${p.im < 0 ? '−' : '+'} ${Math.abs(p.im)}i`;
 const ink = 'var(--accent)',
   gold = 'var(--warning)';
-const svg = (name: string, attrs: Record<string, string | number>) => {
+const svg = <K extends keyof SVGElementTagNameMap>(
+  name: K,
+  attrs: Record<string, string | number>,
+) => {
   const node = document.createElementNS('http://www.w3.org/2000/svg', name);
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
   return node;
@@ -71,7 +74,7 @@ export function profile(
   const { root, label } = graph(
     place
       ? 'Tap the curve or use the slider to move the selected point.'
-      : 'Normalized attraction along the line. Use the sample slider to inspect each point.',
+      : 'Click the curve to inspect a point or move the slider and press Enter.',
   );
   let d = '',
     previous = 0;
@@ -119,15 +122,17 @@ export function profile(
   }
   range.oninput = update;
   if (place) range.onchange = () => place(current());
+  range.onkeydown = (event) => {
+    if (!place && event.key === 'Enter') inspect(current());
+  };
   root.addEventListener('click', (event) => {
-    const rect = root.getBoundingClientRect();
-    range.value = String(
-      Math.round(
-        ((((event.clientX - rect.left) / rect.width) * 480 - 48) / 412) * (samples.length - 1),
-      ),
-    );
+    // Transform through the SVG viewBox, including any letterboxing on wide plots.
+    const matrix = root.getScreenCTM();
+    if (!matrix) return;
+    const { x } = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+    range.value = String(Math.round(((x - 48) / 412) * (samples.length - 1)));
     update();
-    place?.(current());
+    (place ?? inspect)(current());
   });
   const pick = button('Inspect sample');
   pick.hidden = !!place;
@@ -142,7 +147,8 @@ export function profile(
         coord(cut[0]) +
         ' to ' +
         coord(cut[1]) +
-        ' · Gaps separate periods or missing attraction estimates.',
+        ' · Gaps separate periods or missing attraction estimates.' +
+        (place ? '' : ' Click the curve to inspect.'),
     }),
     root,
     range,

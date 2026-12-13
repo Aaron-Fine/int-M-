@@ -19,6 +19,7 @@ export type CatalogCoreState = 'loading' | 'ready' | 'failed';
 
 export interface CatalogPanel {
   readonly element: HTMLElement;
+  readonly findInput: HTMLInputElement;
   /**
    * Marks the selected entry (aria-current) and opens its group; undefined
    * clears the mark. A selection the panel did not make itself (a marker, a
@@ -239,7 +240,35 @@ export function createCatalogPanel(options: {
     }, COUNT_DELAY_MS);
   };
   findInput.addEventListener('input', runFind);
+  resultList.addEventListener('keydown', (event) => {
+    if (!(event.target instanceof HTMLButtonElement)) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      event.target.click();
+      options.onShowView();
+      return;
+    }
+    const item = event.target.parentElement;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const next =
+        event.key === 'ArrowDown' ? item?.nextElementSibling : item?.previousElementSibling;
+      if (!next && event.key === 'ArrowUp') findInput.focus();
+      else next?.querySelector('button')?.focus();
+    }
+  });
   findInput.addEventListener('keydown', (event) => {
+    if (event.isComposing) return;
+    const first = resultList.querySelector('button');
+    if (first && (event.key === 'Enter' || event.key === 'ArrowDown')) {
+      event.preventDefault();
+      if (event.key === 'ArrowDown') first.focus();
+      else {
+        first.click();
+        options.onShowView();
+      }
+      return;
+    }
     if (event.key !== 'Escape' || findInput.value === '') return;
     // Escape clears the field first; the document's Escape (legend isolation) waits.
     event.preventDefault();
@@ -257,7 +286,7 @@ export function createCatalogPanel(options: {
     findInput,
     element('p', {
       className: 'catalog-find__hint',
-      text: 'By name, id or rays, such as rabbit, mi-p4-6-9 or 6/15.',
+      text: 'Try rabbit, mi-p4-6-9 or 6/15. Press Enter for the first match or ↓ to browse.',
       attributes: { id: FIND_HINT_ID },
     }),
     findCount,
@@ -308,6 +337,7 @@ export function createCatalogPanel(options: {
 
   return {
     element: root,
+    findInput,
     setSelected: (id) => {
       if (id !== confirmedId) {
         confirmation.hidden = true;

@@ -1,3 +1,4 @@
+import { createMapNavigation } from './map-navigation';
 import { createBranchOverlay } from './branch-overlay';
 import { createWorkspaces } from './workspaces';
 import type { Complex, EvidenceFlag, EvidenceSource, OrbitResult } from '../domain';
@@ -363,7 +364,10 @@ export function mountApplication(host: HTMLElement): () => void {
     },
   });
 
-  const guidance = createGuidance();
+  const guidance = createGuidance(() => {
+    const notice = linkNotice.querySelector('button');
+    (notice ?? renderCanvas).focus({ preventScroll: true });
+  });
   const inspector = createInspector((rotation, period) => locateChild(rotation, period));
   const legend = createSemanticLegend();
   legend.update(state.semanticView);
@@ -373,6 +377,7 @@ export function mountApplication(host: HTMLElement): () => void {
       activateCatalogEntry(component);
     },
     onShowView: () => {
+      renderCanvas.focus({ preventScroll: true });
       canvasShell.scrollIntoView({ block: 'start' });
     },
   });
@@ -535,6 +540,11 @@ export function mountApplication(host: HTMLElement): () => void {
         semanticSelect.dispatchEvent(new Event('change'));
       }
     },
+    changed: scheduleUrlWrite,
+    navigate: () => {
+      sidePanel.scrollTop = 0;
+      primary.scrollTop = 0;
+    },
     refresh: () => {
       updateInteractionHint(state.interactionMode);
       updateSelectedPointMarker();
@@ -547,6 +557,7 @@ export function mountApplication(host: HTMLElement): () => void {
   header.insertBefore(study.nav, header.lastElementChild);
   canvasStack.insertBefore(study.overlay, selectedPointMarker);
   sidePanel.append(
+    guidance.element,
     study.guide,
     study.table,
     branches.controls,
@@ -555,9 +566,43 @@ export function mountApplication(host: HTMLElement): () => void {
     catalogPanel.element,
   );
   primary.append(linkNotice, study.heading, controls, canvasShell, study.strip, study.below);
-  workspace.append(primary, sidePanel);
 
-  replaceChildren(host, [header, workspace, guidance.element]);
+  const navigation = createMapNavigation({
+    canvas: renderCanvas,
+    inspector: inspector.element,
+    legend: legend.element,
+    find: catalogPanel.findInput,
+    restore: ({ viewport, selection }) => {
+      cancelPointerSession(false);
+      setInteractionMode('pan');
+      clearPresentationPreview();
+      state.viewport = viewport;
+      clearSelection();
+      restoreSelection(selection);
+      updateCatalogOverlay();
+      updateCoordinateReadout();
+      scheduleRender(true);
+      showFeedback('Previous map view restored.');
+    },
+  });
+  const sideStack = element('div', { className: 'side-stack' });
+  sideStack.append(navigation.bar, sidePanel);
+  workspace.append(primary, sideStack);
+  function remember(viewport = state.viewport, wheel = false) {
+    navigation.remember({ viewport, selection: currentSelection() }, wheel);
+  }
+  primary.addEventListener('pointerdown', guidance.hide);
+  navigation.bar.addEventListener('pointerdown', guidance.hide);
+  sidePanel.addEventListener('click', (event) => {
+    if (
+      event.target instanceof Element &&
+      !guidance.element.contains(event.target) &&
+      event.target.closest('button')
+    )
+      guidance.hide();
+  });
+  study.nav.addEventListener('click', guidance.hide);
+  replaceChildren(host, [header, workspace]);
   updateCoordinateReadout();
 
   let renderTimer: ReturnType<typeof setTimeout> | undefined;
@@ -694,7 +739,10 @@ export function mountApplication(host: HTMLElement): () => void {
         showLinkNotice(notice);
       }, 0);
     }
-    const selection = startup.selection;
+    restoreSelection(startup.selection);
+  }
+
+  function restoreSelection(selection: ShareSelection | undefined) {
     if (selection?.kind === 'point') {
       inspectPoint(selection.point);
     } else if (selection?.kind === 'catalog') {
@@ -898,7 +946,11 @@ export function mountApplication(host: HTMLElement): () => void {
     if (state.semanticView === 'period') legend.update('period', frame.periodKey, frame.stage);
   }
 
-  function zoom(direction: 'in' | 'out', anchor: CanvasPoint = { x: 0.5, y: 0.5 }): void {
+  function zoom(
+    direction: 'in' | 'out',
+    anchor: CanvasPoint = { x: 0.5, y: 0.5 },
+    wheel = false,
+  ): void {
     const factor = direction === 'in' ? 1 / ZOOM_FACTOR : ZOOM_FACTOR;
     const requestedScale = state.viewport.spanY * factor;
     const nextScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, requestedScale));
@@ -910,6 +962,7 @@ export function mountApplication(host: HTMLElement): () => void {
       requestAnimationFrame(() => canvasShell.classList.add('explorer--bounded'));
       return;
     }
+    remember(state.viewport, wheel);
     const size = dimensions();
     applyPresentationPreview(
       `scale(${state.viewport.spanY / nextScale})`,
@@ -927,14 +980,7 @@ export function mountApplication(host: HTMLElement): () => void {
     scheduleRender();
   }
 
-  function resetView(): void {
-    // A pan or area selection still in progress would otherwise resume from its saved view.
-    cancelPointerSession(false);
-    if (state.interactionMode === 'line') setInteractionMode('pan');
-    state.viewport = {
-      center: { ...DEFAULT_VIEWPORT.center },
-      spanY: DEFAULT_VIEWPORT.spanY,
-    };
+  function clearSelection() {
     delete state.selectedPoint;
     delete state.selectedCatalogId;
     delete state.pendingCatalogId;
@@ -946,6 +992,18 @@ export function mountApplication(host: HTMLElement): () => void {
     branches.select();
     workspace.classList.remove('has-point');
     selectedPointStatus.textContent = 'No point selected.';
+  }
+
+  function resetView(): void {
+    // A pan or area selection still in progress would otherwise resume from its saved view.
+    cancelPointerSession(false);
+    if (state.interactionMode === 'line') setInteractionMode('pan');
+    if (!isDefaultViewport(state.viewport) || state.selectedPoint) remember();
+    state.viewport = {
+      center: { ...DEFAULT_VIEWPORT.center },
+      spanY: DEFAULT_VIEWPORT.spanY,
+    };
+    clearSelection();
     clearPresentationPreview();
     updateCatalogOverlay();
     updateCoordinateReadout();
@@ -1095,6 +1153,7 @@ export function mountApplication(host: HTMLElement): () => void {
       return;
     }
     cancelPointerSession(false);
+    remember();
     clearPresentationPreview();
     state.viewport = { center: { ...child.center }, spanY: zoomSpanForSize(child.size) };
     updateCoordinateReadout();
@@ -1106,6 +1165,7 @@ export function mountApplication(host: HTMLElement): () => void {
   /** Zooms to a catalog entry and selects it: the catalog panel's action (MI-UX-020). */
   function activateCatalogEntry(component: CatalogComponent): void {
     cancelPointerSession(false);
+    remember();
     clearPresentationPreview();
     state.viewport = { center: { ...component.center }, spanY: zoomSpanFor(component) };
     updateCoordinateReadout();
@@ -1374,7 +1434,22 @@ export function mountApplication(host: HTMLElement): () => void {
   }
 
   const onDocumentKeydown = (event: KeyboardEvent): void => {
-    if (event.key !== 'Escape') return;
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.key.toLowerCase() === 'k'
+    ) {
+      event.preventDefault();
+      guidance.hide();
+      navigation.find();
+      return;
+    }
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (guidance.hide()) {
+      renderCanvas.focus({ preventScroll: true });
+      return;
+    }
     if (study.handles.cancel()) return;
     if (!pointerSession && state.interactionMode === 'line') {
       setInteractionMode('pan');
@@ -1387,7 +1462,13 @@ export function mountApplication(host: HTMLElement): () => void {
       return;
     }
     // Otherwise Escape anywhere restores a pressed legend isolation.
-    if (!event.defaultPrevented) legend.restore();
+    legend.restore();
+    if (
+      event.target === catalogPanel.findInput ||
+      event.target === inspector.element ||
+      event.target === legend.element
+    )
+      navigation.map();
   };
   document.addEventListener('keydown', onDocumentKeydown);
 
@@ -1447,6 +1528,12 @@ export function mountApplication(host: HTMLElement): () => void {
           : 'Drag to pan · Shift-drag to zoom area · ' + click;
   }
 
+  renderCanvas.addEventListener('mouseenter', () => {
+    if (state.interactionMode === 'pan' && !study.guided())
+      interactionHint.textContent = 'Click to inspect · Double-click to zoom · Shift-drag a box';
+  });
+  renderCanvas.addEventListener('mouseleave', () => updateInteractionHint(state.interactionMode));
+
   panToolButton.addEventListener('click', () => setInteractionMode('pan'));
   regionToolButton.addEventListener('click', () => setInteractionMode('region'));
 
@@ -1474,7 +1561,7 @@ export function mountApplication(host: HTMLElement): () => void {
     'wheel',
     (event) => {
       event.preventDefault();
-      zoom(event.deltaY < 0 ? 'in' : 'out', canvasPoint(event));
+      zoom(event.deltaY < 0 ? 'in' : 'out', canvasPoint(event), true);
     },
     { passive: false },
   );
@@ -1559,6 +1646,7 @@ export function mountApplication(host: HTMLElement): () => void {
             `${centerX}% ${centerY}%`,
           );
           performance.mark('mi:interaction-feedback');
+          remember(session.viewport);
           state.viewport = next;
           updateCoordinateReadout();
           showFeedback('Zoomed to selected area.');
@@ -1568,6 +1656,7 @@ export function mountApplication(host: HTMLElement): () => void {
         inspectAt(session.latest);
       }
     } else if (state.dragging) {
+      remember(session.viewport);
       scheduleRender();
     } else if (session.catalogInspect) {
       study.handles.place(session.catalogInspect.center);
@@ -1585,6 +1674,7 @@ export function mountApplication(host: HTMLElement): () => void {
 
   /** One arrow-key pan of a tenth of the view; the image moves by (sx, sy) steps. */
   function panByKey(sx: number, sy: number): void {
+    remember();
     applyPresentationPreview(`translate3d(${sx * 10}%, ${sy * 10}%, 0)`);
     performance.mark('mi:interaction-feedback');
     const size = dimensions();
@@ -1598,7 +1688,64 @@ export function mountApplication(host: HTMLElement): () => void {
     updateCoordinateReadout();
   }
 
+  function zoomToPoint() {
+    const center = state.selectedPoint;
+    if (!center) {
+      showFeedback('Select a point first.');
+      return;
+    }
+    cancelPointerSession(false);
+    const entry = lookupCatalog(state.selectedCatalogId);
+    const spanY = Math.max(
+      MIN_SCALE,
+      Math.min(state.viewport.spanY / 2, entry ? zoomSpanFor(entry) : state.viewport.spanY / 4),
+    );
+    if (
+      spanY === state.viewport.spanY &&
+      center.re === state.viewport.center.re &&
+      center.im === state.viewport.center.im
+    ) {
+      showFeedback(ZOOM_LIMIT_MESSAGE);
+      return;
+    }
+    remember();
+    clearPresentationPreview();
+    state.viewport = { center, spanY };
+    updateCoordinateReadout();
+    scheduleRender(true);
+    navigation.map();
+  }
+  canvasStack.addEventListener('dblclick', (event) => {
+    if (study.guided() || state.interactionMode !== 'pan' || event.shiftKey) return;
+    if (
+      event.target === renderCanvas ||
+      (event.target instanceof Element && event.target.closest('.catalog-marker'))
+    )
+      zoomToPoint();
+  });
+  const mapKeys = new Map<string, () => void>([
+    ['Backspace', navigation.back],
+    ['e', navigation.evidence],
+    ['l', navigation.legend],
+    ['f', navigation.find],
+    ['z', zoomToPoint],
+    ['a', () => study.pick(0)],
+    ['b', () => study.pick(1)],
+  ]);
+  canvasStack.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return;
+    if (
+      event.target !== renderCanvas &&
+      !(event.target instanceof Element && event.target.closest('.catalog-marker'))
+    )
+      return;
+    const action = mapKeys.get(event.key);
+    if (!action) return;
+    event.preventDefault();
+    action();
+  });
   renderCanvas.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
     switch (event.key) {
       case '+':
       case '=':
@@ -1757,18 +1904,19 @@ function createHeader(showGuidance: () => void): HTMLElement {
     className: 'icon-button icon-button--quiet',
     title: 'How to use the explorer',
   });
-  setIcon(aboutButton, 'info', 'Guide');
+  setIcon(aboutButton, 'info', 'Help');
   aboutButton.addEventListener('click', showGuidance);
   header.append(identity, aboutButton);
   return header;
 }
 
-function createGuidance(): {
+function createGuidance(onDismiss: () => void): {
   readonly element: HTMLElement;
   readonly show: () => void;
+  readonly hide: () => boolean;
 } {
   const root = element('section', {
-    className: 'guidance guidance--visible',
+    className: location.hash.startsWith('#study/') ? 'guidance' : 'guidance guidance--visible',
     attributes: {
       'aria-labelledby': 'guidance-title',
     },
@@ -1778,34 +1926,61 @@ function createGuidance(): {
     attributes: { id: 'guidance-title' },
   });
   const copy = element('p', {
-    text: 'This view colors evidence about attracting behavior—not simply whether a point is black or escaped.',
+    text: 'In Stability, brighter regions attract faster. Select a point to see its orbit and evidence.',
   });
   const tips = element('ul', { className: 'guidance__tips' });
   for (const tip of [
-    'Scroll or use + and − to zoom',
-    'Drag to pan; choose Zoom area or hold Shift to draw a zoom box',
-    'Select a point to inspect the evidence',
-    'Choose Quick, Balanced, or Detailed to change the numerical search budget',
+    'Drag to pan. Scroll or use + and − to zoom.',
+    'Shift-drag to zoom into a box. Back retraces your path.',
+    'Double-click a point to zoom in. Use Find to jump to a component.',
   ]) {
     tips.append(element('li', { text: tip }));
   }
   const dismiss = button('Explore', { className: 'primary-button' });
-  const hide = (): void => {
+  const hide = (): boolean => {
+    if (!root.classList.contains('guidance--visible')) return false;
     performance.mark('mi:guidance-interaction');
     root.classList.remove('guidance--visible');
+    return true;
   };
-  dismiss.addEventListener('click', hide);
+  const closeGuide = () => {
+    hide();
+    onDismiss();
+  };
+  dismiss.addEventListener('click', closeGuide);
   const close = button('', {
     className: 'icon-button icon-button--quiet guidance__close',
     title: 'Dismiss guide',
   });
   setIcon(close, 'close');
   close.setAttribute('aria-label', 'Dismiss guide');
-  close.addEventListener('click', hide);
-  root.append(close, heading, copy, tips, dismiss);
+  close.addEventListener('click', closeGuide);
+  const shortcuts = element('details', { className: 'map-keys' });
+  shortcuts.append(element('summary', { text: 'Keyboard shortcuts' }));
+  for (const [key, description] of [
+    ['Ctrl / ⌘ + K', 'Find from anywhere'],
+    ['F', 'Find from the map'],
+    ['E', 'Point evidence'],
+    ['L', 'Legend'],
+    ['Z', 'Zoom to selection'],
+    ['A / B', 'Choose or pin a point in comparisons'],
+    ['Backspace', 'Previous map view'],
+    ['Esc', 'Cancel or return to map'],
+  ] as const) {
+    const row = element('div');
+    row.append(element('kbd', { text: key }), description);
+    shortcuts.append(row);
+  }
+  root.append(close, heading, copy, tips, dismiss, shortcuts);
   return {
     element: root,
-    show: () => root.classList.add('guidance--visible'),
+    hide,
+    show: () => {
+      root.classList.add('guidance--visible');
+      root.scrollIntoView({ block: 'nearest' });
+      shortcuts.open = true;
+      dismiss.focus({ preventScroll: true });
+    },
   };
 }
 
