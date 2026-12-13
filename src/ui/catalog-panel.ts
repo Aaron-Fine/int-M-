@@ -339,6 +339,7 @@ export function createCatalogPanel(options: {
       confirmedId = component.id;
       confirmationText.textContent = `Zoomed to ${component.label}.`;
       confirmation.hidden = false;
+      if (confirmation.getClientRects().length) confirmation.scrollIntoView({ block: 'nearest' });
     },
   };
 }

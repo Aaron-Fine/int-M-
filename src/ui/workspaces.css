@@ -625,3 +625,18 @@ body {
 .study-branches select {
   max-width: 100%;
 }
+
+/* Keep the activated list in place while the inspector fills with evidence.
+   The sticky confirmation needs to remain inside the visible list. */
+@media (max-width: 68rem) {
+  .workspace[data-mode='guide'] .catalog-panel:has(.catalog-panel__confirmation:not([hidden])) {
+    order: -1;
+  }
+  .status__retry,
+  .link-notice button,
+  .site-header button,
+  .controls__actions button,
+  .controls select {
+    min-height: 2.875rem;
+  }
+}
