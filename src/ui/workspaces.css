@@ -6,6 +6,11 @@
   --surface-muted: #193442;
   --ink: #f1f5f3;
   --ink-muted: #aec3ce;
+  /* Reserve purple and gold for navigation. Teal and amber encode data. */
+  --royal: #57358b;
+  --royal-edge: #9b82c9;
+  --royal-shade: #302450;
+  --gold: #f1d18a;
   --accent: #76dfc6;
   --accent-strong: #91ecd8;
   --accent-soft: #1a3d43;
@@ -32,9 +37,9 @@ body {
   border-bottom: 1px solid var(--line);
 }
 .identity__mark {
-  background: none;
-  border: 2px solid var(--accent);
-  color: var(--accent);
+  background: linear-gradient(140deg, var(--royal), var(--royal-shade));
+  border: 2px solid var(--gold);
+  color: var(--gold);
 }
 .identity__subtitle {
   display: none;
@@ -77,21 +82,34 @@ body {
   border-radius: 0;
 }
 .study-nav button[aria-pressed='true'] {
-  color: var(--accent);
+  color: var(--gold);
+  background: linear-gradient(transparent, color-mix(in srgb, var(--royal) 34%, transparent));
   border-bottom: 3px solid currentColor;
 }
-.workspace [class^='study-'] button[aria-pressed='true'],
-.workspace .study-heading button:last-child:not(:disabled) {
+.workspace [class^='study-'] button[aria-pressed='true'] {
   background: var(--accent);
   color: var(--page);
 }
 .workspace .study-guide button[aria-pressed='true'] {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: linear-gradient(105deg, var(--royal), var(--royal-shade));
+  box-shadow: inset 3px 0 var(--gold);
+  color: var(--ink);
 }
-.study-nav button:hover,
+.workspace .study-heading button:last-child:not(:disabled) {
+  background: var(--royal);
+  border-color: var(--royal-edge);
+  color: var(--ink);
+}
 .workspace [class^='study-'] button:hover {
   border-color: var(--accent);
+}
+.study-nav button:hover {
+  color: var(--gold);
+  border-bottom-color: currentColor;
+}
+.workspace .study-guide button:hover,
+.workspace .study-heading button:enabled:hover {
+  border-color: var(--gold);
 }
 .study-heading {
   margin: 0 0 0.8rem;
@@ -110,7 +128,7 @@ body {
 }
 .study-heading .eyebrow,
 .study-guide .eyebrow {
-  color: var(--accent);
+  color: var(--gold);
 }
 .study-guide,
 .study-intro,
@@ -121,6 +139,9 @@ body {
   padding: 1rem;
   overflow-wrap: anywhere;
   min-width: 0;
+}
+.study-guide {
+  background: linear-gradient(150deg, var(--royal-shade), var(--surface) 70%);
 }
 .study-guide .eyebrow {
   margin: 1.25rem 0 0.65rem;
@@ -620,6 +641,10 @@ body {
     --surface-raised: Canvas;
     --ink: CanvasText;
     --ink-muted: CanvasText;
+    --gold: LinkText;
+    --royal: ButtonFace;
+    --royal-shade: Canvas;
+    --royal-edge: ButtonText;
     --accent: LinkText;
     --accent-strong: LinkText;
     --accent-soft: Canvas;
