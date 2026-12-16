@@ -946,3 +946,66 @@ body {
   color: var(--accent);
   padding: 0.5rem 0;
 }
+.guidance-touch {
+  display: none;
+}
+@media (max-width: 40rem) {
+  .guidance .guidance-touch {
+    display: block;
+    margin: 0 0 0.6rem;
+    padding-right: 2rem;
+  }
+  .guidance > :is(h2, p:not(.guidance-touch), .guidance__tips) {
+    display: none;
+  }
+  .guidance .map-keys:not([open]) {
+    margin-top: 0.35rem;
+  }
+}
+@media (min-width: 68.0625rem) and (max-height: 49.999rem) {
+  .workspace.is-study .explorer__stack {
+    aspect-ratio: auto;
+    height: clamp(14rem, 34dvh, 17rem);
+    min-height: 0;
+  }
+  .workspace.is-study .study-heading .eyebrow {
+    display: none;
+  }
+  .workspace.is-study .study-heading {
+    margin-bottom: 0.4rem;
+  }
+  .workspace.is-study .study-intro {
+    font-size: 0.9rem;
+    padding: 0.4rem 0.8rem;
+  }
+  .workspace.is-study .study-below {
+    margin-top: 0;
+  }
+}
+/* Match the two plot origins even when the introduction wraps. */
+@media (min-width: 76rem) {
+  .workspace[data-mode='guide'] .study-plot:not(:only-of-type) {
+    display: grid;
+    grid-row: span 8;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+    align-items: start;
+    justify-items: start;
+  }
+  .workspace[data-mode='guide'] .study-plot:not(:only-of-type) > * {
+    grid-column: 1;
+    width: 100%;
+  }
+  .workspace[data-mode='guide'] .study-plot:not(:only-of-type) > input {
+    width: 86%;
+  }
+  .workspace[data-mode='guide'] .study-plot:not(:only-of-type) > button {
+    width: auto;
+  }
+  .workspace[data-mode='guide'] .study-plot:last-child > div:has(svg) {
+    display: contents;
+  }
+  .workspace[data-mode='guide'] .study-plot:last-child:not(:only-of-type) > .study-actions {
+    margin: 0;
+  }
+}

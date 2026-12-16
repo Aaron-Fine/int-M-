@@ -66,6 +66,7 @@ export function createMapNavigation(ui: Navigation) {
   bar.append(map, back, find, evidence, legend);
   return {
     bar,
+    jump,
     showView: () => {
       if (compact.matches) {
         ui.canvas.focus({ preventScroll: true });

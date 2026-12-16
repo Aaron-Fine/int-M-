@@ -524,6 +524,32 @@ export function mountApplication(host: HTMLElement): () => void {
   const primary = element('div', { className: 'primary' });
   const study = createWorkspaces(workspace, {
     inspect: inspectPoint,
+    showFigure: (kind) => {
+      const figure = inspector.element.querySelector<HTMLElement>(
+        kind === 'cycle' ? '.portrait' : '.lens',
+      );
+      if (figure) navigation.jump(figure);
+    },
+    focusMap: () => navigation.map(),
+    fitPins: ([a, b]) => {
+      const size = dimensions();
+      const extent = Math.max(
+        Math.abs(a.im - b.im),
+        (Math.abs(a.re - b.re) * size.height) / size.width,
+      );
+      const spanY = Math.min(MAX_SCALE, Math.max(MIN_SCALE, extent * 1.6 || state.viewport.spanY));
+      cancelPointerSession(false);
+      remember();
+      clearPresentationPreview();
+      state.viewport = { center: { re: (a.re + b.re) / 2, im: (a.im + b.im) / 2 }, spanY };
+      updateCoordinateReadout();
+      scheduleRender(true);
+      navigation.map();
+      if (spanY < extent)
+        showFeedback(
+          'At the widest zoom these points are too far apart. Use Point options to move one.',
+        );
+    },
     visit: (entry) => {
       activateCatalogEntry(entry, true);
       navigation.map();
@@ -534,6 +560,7 @@ export function mountApplication(host: HTMLElement): () => void {
       if (active || state.interactionMode === 'line') setInteractionMode(active ? 'line' : 'pan');
     },
     redraw: () => study.layout(state.viewport, dimensions()),
+    placementChanged: () => updateInteractionHint(state.interactionMode),
     overview: () => {
       resetView();
       if (state.semanticView !== 'stability') {
@@ -1469,9 +1496,10 @@ export function mountApplication(host: HTMLElement): () => void {
     // Otherwise Escape anywhere restores a pressed legend isolation.
     legend.restore();
     if (
-      event.target === catalogPanel.findInput ||
-      event.target === inspector.element ||
-      event.target === legend.element
+      event.target instanceof Node &&
+      (catalogPanel.element.contains(event.target) ||
+        inspector.element.contains(event.target) ||
+        legend.element.contains(event.target))
     )
       navigation.map();
   };
@@ -1524,7 +1552,8 @@ export function mountApplication(host: HTMLElement): () => void {
   }
 
   function updateInteractionHint(mode: InteractionMode) {
-    const click = study.guided() ? 'click to move the selected point' : 'click to inspect';
+    const target = study.handles.activeName();
+    const click = target ? 'click to move ' + target : 'click to inspect';
     interactionHint.textContent =
       mode === 'line'
         ? 'Drag to trace stability · Escape cancels'
@@ -1534,7 +1563,7 @@ export function mountApplication(host: HTMLElement): () => void {
   }
 
   renderCanvas.addEventListener('mouseenter', () => {
-    if (state.interactionMode === 'pan' && !study.guided())
+    if (state.interactionMode === 'pan' && !study.handles.activeName())
       interactionHint.textContent = 'Click to inspect · Double-click to zoom · Shift-drag a box';
   });
   renderCanvas.addEventListener('mouseleave', () => updateInteractionHint(state.interactionMode));
@@ -1933,6 +1962,10 @@ function createGuidance(onDismiss: () => void): {
   const copy = element('p', {
     text: 'In Stability, brighter regions attract faster. Select a point to see its orbit and evidence.',
   });
+  const touch = element('p', {
+    className: 'guidance-touch',
+    text: 'Tap a point to inspect it. Drag to pan and use + or − to zoom. Brighter areas attract faster.',
+  });
   const tips = element('ul', { className: 'guidance__tips' });
   for (const tip of [
     'Drag to pan. Scroll or use + and − to zoom.',
@@ -1976,7 +2009,7 @@ function createGuidance(onDismiss: () => void): {
     row.append(element('kbd', { text: key }), description);
     shortcuts.append(row);
   }
-  root.append(close, heading, copy, tips, dismiss, shortcuts);
+  root.append(close, heading, copy, tips, touch, dismiss, shortcuts);
   return {
     element: root,
     hide,

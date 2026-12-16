@@ -58,12 +58,16 @@ const chapters = [
 interface Hooks {
   inspect: (point: Complex, component?: CatalogComponent) => void;
   overview: () => void;
+  focusMap: () => void;
+  fitPins: (pins: Pair) => void;
+  showFigure: (kind: 'cycle' | 'lens') => void;
   visit: (entry: CatalogComponent) => void;
   profile: () => QualityProfile;
   changed: () => void;
   navigate: () => void;
   refresh: () => void;
   redraw: () => void;
+  placementChanged: () => void;
   drawMode: (active: boolean) => void;
 }
 function action(text: string, run: () => void) {
@@ -131,15 +135,19 @@ function readPair(raw: string | undefined): Pair | undefined {
 const encodePair = (pair: Pair) => pair.flatMap((p) => [p.re, p.im]).join(',');
 const part = (name: string) => element('div', { className: 'study-' + name });
 
+// Sharing the pair by reference makes the line follow pin edits.
+function restoreCut(raw: string | undefined, fixed: boolean, pins: Pair): Pair {
+  const saved = readPair(raw);
+  return saved && (fixed || encodePair(saved) !== encodePair(pins)) ? saved : pins;
+}
+
 export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
   const hash = location.hash.slice(0, 256).split('/');
   const restore = hash[0] === '#study';
   let mode = restore && ['1', '2'].includes(hash[1] ?? '') ? Number(hash[1]) : 0;
   let chapter = restore && ['0', '1', '2', '3'].includes(hash[2] ?? '') ? Number(hash[2]) : 0;
   let pins: Pair = restore ? (readPair(hash[3]) ?? EXAMPLE) : EXAMPLE;
-  const savedCut = restore ? readPair(hash[4]) : undefined;
-  // Keep linked endpoints by reference. Explicit fixed sections stay fixed when a pin moves.
-  let cut = savedCut && encodePair(savedCut) !== encodePair(pins) ? savedCut : pins;
+  let cut = restoreCut(restore ? hash[4] : undefined, hash[7] === 'fixed', pins);
   let selection: Complex | undefined;
   let worker: Worker | undefined;
   let cursor: Complex | undefined;
@@ -207,6 +215,7 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     move,
     inspect: hooks.inspect,
     redraw: hooks.redraw,
+    placementChanged: hooks.placementChanged,
   });
   const useSelection = part('actions');
   const assign = (index: 0 | 1) => {
@@ -259,15 +268,21 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
       options.open = false;
       fn();
     });
+  function startPlacement(index: 0 | 1) {
+    handles.arm(index);
+    hooks.focusMap();
+  }
   menu.append(
-    option('Move A', () => handles.arm(0)),
-    option('Move B', () => handles.arm(1)),
+    option('Move A', () => startPlacement(0)),
+    option('Move B', () => startPlacement(1)),
     option('Swap A and B', () => replacePins([pins[1], pins[0]])),
     option('Restore example', restoreExample),
   );
   options.append(element('summary', { text: 'Point options' }), menu);
   const reset = action('Reset example', restoreExample);
-  tools.append(handles.picker, handles.hint, options, reset);
+  const fit = action('Show both points', () => hooks.fitPins(pins));
+  fit.hidden = true;
+  tools.append(handles.picker, handles.hint, fit, options, reset);
   below.append(intro, tools, plots);
   plots.addEventListener('keydown', (event) => {
     if (
@@ -291,6 +306,7 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     if (!chapters[i]) return;
     chapter = i;
     render();
+    if (matchMedia('(max-width: 68rem)').matches) heading.scrollIntoView({ block: 'start' });
   }
   function restoreExample() {
     handles.cancel();
@@ -318,6 +334,12 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
       !selection ||
       pins.some((p) => p.re === selection?.re && p.im === selection.im);
   }
+  let hasCycle = false;
+  const figureLink = action('Show cycle', () => hooks.showFigure(chapter === 3 ? 'lens' : 'cycle'));
+  function syncFigure() {
+    figureLink.hidden = !hasCycle || (chapter !== 0 && chapter !== 3);
+    figureLink.textContent = chapter === 3 ? 'Show component lens' : 'Show cycle';
+  }
   function question() {
     if (guided()) {
       intro.textContent = result
@@ -336,6 +358,8 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
       const entry = findCatalogComponent(id);
       if (entry) links.append(action(name, () => hooks.visit(entry)));
     }
+    syncFigure();
+    links.append(figureLink);
     intro.append(links);
   }
   function render() {
@@ -377,43 +401,87 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     if (showStudy() && !result) request();
     else display();
   }
+  let restoreFocus: HTMLElement | undefined;
   function request() {
     worker?.terminate();
     worker = undefined;
     result = undefined;
     cursor = undefined;
     contextual();
+    if (!plots.inert) {
+      const active = document.activeElement;
+      restoreFocus = active instanceof HTMLElement && plots.contains(active) ? active : undefined;
+    }
+    plots.inert = true;
     plots.setAttribute('aria-busy', 'true');
     if (!plots.childElementCount) plots.textContent = 'Calculating…';
     table.replaceChildren();
     hooks.refresh();
     if (!showStudy()) return;
     if (mode === 0) question();
-    const task = new Worker(new URL('../worker/study.worker.ts', import.meta.url), {
-      type: 'module',
-      name: 'int-m-study',
-    });
-    worker = task;
-    task.onmessage = ({ data }: MessageEvent<StudyResult>) => {
-      if (worker !== task) return;
-      task.terminate();
+    function fail() {
+      worker?.terminate();
       worker = undefined;
-      result = data;
-      display();
-    };
-    task.onerror = () => {
-      if (worker !== task) return;
-      task.terminate();
-      worker = undefined;
+      restoreFocus = undefined;
+      plots.inert = false;
+      plots.setAttribute('aria-busy', 'false');
+      if (guided()) intro.textContent = 'Calculation interrupted. Retry to update the comparison.';
       plots.replaceChildren(action('Calculation failed · Retry', request));
-    };
-    task.postMessage({ pins, cut, quality: hooks.profile().quality } satisfies StudyRequest);
+    }
+    let task: Worker;
+    try {
+      task = new Worker(new URL('../worker/study.worker.ts', import.meta.url), {
+        type: 'module',
+        name: 'int-m-study',
+      });
+      worker = task;
+      task.onmessage = ({ data }: MessageEvent<StudyResult>) => {
+        if (worker !== task) return;
+        task.terminate();
+        worker = undefined;
+        result = data;
+        display();
+      };
+      task.onerror = (event) => {
+        event.preventDefault();
+        if (worker === task) fail();
+      };
+      task.postMessage({ pins, cut, quality: hooks.profile().quality } satisfies StudyRequest);
+    } catch {
+      fail();
+    }
+  }
+  const sampleActions = part('actions');
+  for (const index of [0, 1] as const) {
+    sampleActions.append(
+      action(index ? 'Use sample as B' : 'Use sample as A', () => {
+        if (!cursor) return;
+        const point = cursor;
+        move(index, point);
+        hooks.inspect(point);
+      }),
+    );
+  }
+  function addSampleActions() {
+    plots.querySelector('.study-plot')?.append(sampleActions);
+    plots.append(
+      action('Compare A and B in Laboratory →', () => {
+        mode = 2;
+        render();
+        title.tabIndex = -1;
+        title.focus();
+      }),
+    );
   }
   function display() {
+    plots.inert = false;
     plots.setAttribute('aria-busy', 'false');
     table.hidden = !showStudy() || mode === 1;
-    const refocus = document.activeElement === source;
-    const refocusSample = document.activeElement === plots.querySelector('input');
+    const canRestore =
+      showStudy() &&
+      (document.activeElement === document.body || plots.contains(document.activeElement));
+    const refocus = canRestore ? restoreFocus : undefined;
+    restoreFocus = undefined;
     syncLine();
     if (showStudy() && result) {
       const { samples, orbits } = result;
@@ -450,15 +518,9 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
           }),
         );
     }
-    if (mode === 1)
-      plots.append(
-        action('Compare in Laboratory →', () => {
-          mode = 2;
-          render();
-        }),
-      );
-    if (refocusSample) plots.querySelector('input')?.focus({ preventScroll: true });
-    if (refocus && source.isConnected) source.focus({ preventScroll: true });
+    if (mode === 1 && result) addSampleActions();
+    const target = refocus instanceof HTMLInputElement ? plots.querySelector('input') : refocus;
+    target?.focus({ preventScroll: true });
     hooks.refresh();
   }
   const line = part('line'),
@@ -478,6 +540,11 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     const visiblePins = handles.display(view);
     place(handles.a, visiblePins[0]);
     place(handles.b, visiblePins[1]);
+    const missing = [handles.a, handles.b].filter((node) => node.tabIndex < 0);
+    fit.hidden = missing.length === 0;
+    fit.textContent =
+      (missing.length === 2 ? 'A and B' : missing[0] === handles.a ? 'A' : 'B') +
+      ' offscreen · Show both points';
     line.hidden = mode === 2;
     dot.hidden = line.hidden || !cursor;
     line.classList.toggle('is-fixed', !follows());
@@ -498,6 +565,8 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
   }
   function select(p?: Complex, o?: OrbitResult) {
     selection = p;
+    hasCycle = o?.status === 'attracting-cycle';
+    syncFigure();
     if (!p) handles.cancel();
     contextual();
     tick.hidden = o?.status !== 'attracting-cycle';
@@ -520,8 +589,10 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     )
       return '';
     const path = [mode, chapter, encodePair(pins), encodePair(cut)];
-    if (showReturns || sampleIndex !== 96)
+    const fixed = !follows() && encodePair(cut) === encodePair(pins);
+    if (showReturns || sampleIndex !== 96 || fixed)
       path.push(showReturns ? 'returns' : 'iterations', sampleIndex);
+    if (fixed) path.push('fixed');
     return '#study/' + path.join('/');
   }
   return {

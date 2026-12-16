@@ -8,6 +8,7 @@ interface Actions {
   move: (i: Index, p: Complex) => void;
   inspect: (p: Complex) => void;
   redraw: () => void;
+  placementChanged: () => void;
 }
 const nameOf = (i: Index) => (i === 0 ? 'A' : 'B');
 
@@ -34,6 +35,7 @@ export function createHandles(actions: Actions) {
     return choice;
   });
   function announce() {
+    if (view) actions.placementChanged();
     hint.textContent = guided
       ? `Click the map to move ${nameOf(target ?? 1)}.`
       : target === undefined
@@ -144,6 +146,7 @@ export function createHandles(actions: Actions) {
     b,
     hint,
     picker,
+    activeName: () => (target === undefined ? undefined : nameOf(target)),
     setGuided(value: boolean) {
       guided = value;
       picker.hidden = !value;

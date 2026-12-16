@@ -274,3 +274,82 @@ test('the eighth-turn lens opens the predicted satellite', async ({ page }) => {
   await page.getByRole('button', { name: 'Zoom to the 1/8 child, period 64' }).click();
   await expect(page.locator('.feedback')).toContainText('Zoomed to the 1/8 child, period 64');
 });
+
+test('failed studies allow retry and pending plots cannot change pins', async ({ page }) => {
+  await page.evaluate(() => {
+    const Native = window.Worker;
+    let attempt = 0;
+    window.Worker = class extends Native {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        if (options?.name !== 'int-m-study') return;
+        attempt++;
+        if (attempt === 1) this.postMessage = () => this.dispatchEvent(new ErrorEvent('error'));
+        if (attempt === 3) this.postMessage = () => undefined;
+      }
+    };
+  });
+  await page.getByRole('button', { name: /03 +Which point/ }).click();
+  await page.getByText('Calculation failed · Retry').click();
+  const source = page.getByLabel('Cross-section line');
+  await expect(source).toBeVisible();
+  await source.selectOption('real');
+  const slider = page.getByLabel('Position along cross-section');
+  await expect(page.locator('.study-plots')).toHaveAttribute('aria-busy', 'true');
+  await slider.evaluate((e) => e.focus());
+  await expect(slider).not.toBeFocused();
+});
+test('jump to the figure, escape to the map and reveal offscreen pins', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const map = page.locator('.explorer__canvas');
+  await page.keyboard.press('Control+k');
+  const find = page.getByRole('searchbox');
+  await find.fill('rabbit');
+  await find.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  await expect(find).toBeFocused();
+  await expect(find).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(map).toBeFocused();
+  await page.locator('.study-intro').getByText('Basilica', { exact: true }).click();
+  await page.getByText('Show cycle', { exact: true }).click();
+  await expect(page.locator('.portrait')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(map).toBeFocused();
+  await page.getByRole('button', { name: 'Next step' }).click();
+  await page.getByRole('button', { name: 'Rabbit · 1/3', exact: true }).click();
+  await page.getByRole('button', { name: 'Next step' }).click();
+  const fit = page.getByRole('button', { name: /Show both points/ });
+  await expect(fit).toBeInViewport();
+  await fit.click();
+  await expect(fit).toBeHidden();
+  await expect(page.locator('.map-handle').first()).toBeInViewport();
+  await expect(page.locator('.map-handle').last()).toBeInViewport();
+  await expect(page.locator('.point-picker')).toBeInViewport({ ratio: 1 });
+});
+
+test('a fixed section survives reload when its endpoints match the two pins', async ({ page }) => {
+  await page.goto(
+    '/?v=1&c=-0.75,0&s=2.5&view=stability&q=balanced#study/1/0/-1.25,0,0.25,0/-1.25,0,0.25,0',
+  );
+  const line = page.getByLabel('Cross-section line');
+  await line.selectOption('real');
+  await expect(page).toHaveURL(/\/fixed$/);
+  await page.reload();
+  await expect(line).toHaveValue('real');
+  await page.locator('.point-options summary').click();
+  await page.getByRole('button', { name: 'Move A', exact: true }).press('Enter');
+  await expect(page.locator('.explorer__canvas')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#study\/1\/0\/[^/]+,0.25,0\/-1.25,0,0.25,0$/);
+  await expect(line).toHaveValue('real');
+});
+test('Atlas assignment and Laboratory transition keep keyboard focus', async ({ page }) => {
+  await page.getByRole('button', { name: 'Atlas', exact: true }).click();
+  const assign = page.getByRole('button', { name: 'Use sample as A' });
+  await assign.press('Enter');
+  await expect(page.locator('.study-plots')).toHaveAttribute('aria-busy', 'false');
+  await expect(assign).toBeFocused();
+  await page.getByRole('button', { name: /Compare A and B in Laboratory/ }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Compare attraction rates' })).toBeFocused();
+});

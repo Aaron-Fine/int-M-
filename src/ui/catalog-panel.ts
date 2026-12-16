@@ -242,6 +242,13 @@ export function createCatalogPanel(options: {
   findInput.addEventListener('input', runFind);
   resultList.addEventListener('keydown', (event) => {
     if (!(event.target instanceof HTMLButtonElement)) return;
+    if (event.key === 'Escape' && !event.isComposing) {
+      event.preventDefault();
+      findInput.focus();
+      findInput.value = '';
+      runFind();
+      return;
+    }
     if (event.key === 'Enter') {
       event.preventDefault();
       event.target.click();

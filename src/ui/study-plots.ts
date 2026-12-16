@@ -29,12 +29,21 @@ function graph(title: string) {
   }
   return { root, label };
 }
+/** Keep very weak and very strong contraction distinct from the endpoints. */
+function percent(fraction: number) {
+  const value = fraction * 100;
+  if (fraction === 0) return '<1e-300%';
+  if (value > 99.9999999) return '>99.9999999%';
+  const digits = value > 99.99 ? Math.ceil(-Math.log10(100 - value)) + 4 : 4;
+  return String(Number(value.toPrecision(digits))) + '%';
+}
+
 export function explanation(o: OrbitResult) {
   if (o.status === 'escaped') return 'Escaped at iteration ' + String(o.escapeIteration) + '.';
   if (o.status === 'unresolved') return 'Unresolved at this quality. No attraction estimate.';
   if (o.multiplierMagnitude === 0)
     return 'Period ' + String(o.period) + ' · Zero multiplier. Linear contraction vanishes.';
-  return `Period ${o.period} · About ${Number((100 * o.multiplierMagnitude).toPrecision(4))}% of a tiny deviation remains after one full return.`;
+  return `Period ${o.period} · About ${percent(o.multiplierMagnitude)} of a tiny deviation remains after one full return.`;
 }
 
 export function takeaway([a, b]: StudyResult['orbits'], returns: boolean) {
@@ -47,18 +56,20 @@ export function takeaway([a, b]: StudyResult['orbits'], returns: boolean) {
     ' into a colored region away from its center.';
   if (a.status !== 'attracting-cycle' || a.multiplierMagnitude === 0) return unavailable('A', a);
   if (b.status !== 'attracting-cycle' || b.multiplierMagnitude === 0) return unavailable('B', b);
-  const factor = (o: typeof a) => o.multiplierMagnitude ** (returns ? 2 : 2 / o.period);
+  const factor = (o: typeof a) => Math.log(o.multiplierMagnitude) / (returns ? 1 : o.period);
   const x = factor(a),
     y = factor(b);
   const verdict =
-    Math.abs(x - y) <= 1e-12
+    Math.abs(x - y) <= 1e-12 * Math.max(Math.abs(x), Math.abs(y))
       ? 'A and B are effectively tied'
       : (x < y ? 'A' : 'B') + ' attracts faster';
-  const percent = (n: number) => String(Number((n * 100).toPrecision(4))) + '%';
-  const interval = returns ? 'two returns' : 'two iterations';
+  const clock = returns ? 'per return' : 'per iteration';
+  const interval = returns
+    ? `two returns (${2 * a.period} steps for A, ${2 * b.period} for B)`
+    : 'two iterations';
   const estimate =
     !returns && (2 % a.period !== 0 || 2 % b.period !== 0) ? 'average trend' : 'local model';
-  return `${verdict}. After ${interval}, the ${estimate} leaves ${percent(x)} of a tiny deviation at A and ${percent(y)} at B.`;
+  return `${verdict} ${clock}. After ${interval}, the ${estimate} leaves ${percent(Math.exp(2 * x))} of a tiny deviation at A and ${percent(Math.exp(2 * y))} at B.`;
 }
 
 function sampleReading(point: Complex, o: OrbitResult) {
@@ -69,9 +80,8 @@ function sampleReading(point: Complex, o: OrbitResult) {
       return 'No stability estimate. This is a neutral boundary where |λ| = 1. There is no attracting cycle here.';
     return `No stability estimate. After ${o.iterations} steps the orbit had neither escaped nor shown a verifiable attracting cycle. Slow attraction and long periods can exceed the search limit. Try Detailed quality or a nearby sample.`;
   }
-  const shrink = 100 * stabilityPosition(o.stabilityExponent);
-  const percent = shrink < 100 && shrink >= 99.995 ? '>99.99' : String(Number(shrink.toFixed(2)));
-  return `Period ${o.period} · ${percent}% average shrinkage per iteration. ${o.multiplierMagnitude === 0 ? 'At this center the linear term vanishes.' : `After a full return, about ${Number((100 * o.multiplierMagnitude).toPrecision(4))}% remains.`}`;
+  const shrink = o.multiplierMagnitude === 0 ? '100%' : percent(-Math.expm1(-o.stabilityExponent));
+  return `Period ${o.period} · ${shrink} average shrinkage per iteration. ${o.multiplierMagnitude === 0 ? 'At this center the linear term vanishes.' : `After a full return, about ${percent(o.multiplierMagnitude)} remains.`}`;
 }
 
 export function profile(
@@ -244,8 +254,12 @@ export function contraction(
   const control = element('div', { className: 'study-actions' });
   const steps = button('Iterations'),
     cycles = button('Returns'),
+    reading = element('p', { className: 'plot-reading' }),
     body = element('div');
   function draw(returns: boolean) {
+    reading.textContent = returns
+      ? 'Lower means stronger attraction per return. Each return takes as many steps as the period.'
+      : 'Lower means faster attraction over the same number of iterations.';
     onChange(returns);
     steps.setAttribute('aria-pressed', String(!returns));
     cycles.setAttribute('aria-pressed', String(returns));
@@ -256,7 +270,7 @@ export function contraction(
       const text =
         factor === undefined
           ? explanation(o)
-          : `After 2 ${returns ? 'returns' : 'iterations'} ≈ ${Number((factor * 100).toPrecision(4))}% remains${Number.isInteger(2 / duration) ? '.' : ' (average trend).'}`;
+          : `After 2 ${returns ? 'returns' : 'iterations'} ≈ ${percent(factor)} remains${Number.isInteger(2 / duration) ? '.' : ' (average trend).'}`;
       body.append(
         element('div', { text: (i ? 'B □  ' : 'A ●  ') + text, className: i ? 'pin-b' : 'pin-a' }),
       );
@@ -268,10 +282,7 @@ export function contraction(
   panel.append(
     element('h3', { text: 'Local deviation remaining' }),
     control,
-    element('p', {
-      className: 'plot-reading',
-      text: 'Lower means faster attraction. Compare the fraction left at the same time.',
-    }),
+    reading,
     body,
     element('small', {
       text: 'Markers show complete returns. Dashes show the local linear trend. Individual steps can expand.',
