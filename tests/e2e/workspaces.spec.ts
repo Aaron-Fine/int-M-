@@ -387,3 +387,84 @@ test('Chapter 1 names both centers without covering their markers', async ({ pag
       .toBe(2);
   }
 });
+
+test('drawing survives recomputation and yields to each pin placement method', async ({ page }) => {
+  await page.getByRole('button', { name: 'Atlas', exact: true }).click();
+  const line = page.getByLabel('Cross-section line');
+  const options = page.locator('.point-options summary');
+  const map = page.locator('.explorer__canvas');
+  await line.selectOption('draw');
+  await options.click();
+  await page.getByRole('button', { name: 'Swap A and B' }).click();
+  await expect(page.locator('.study-plots')).toHaveAttribute('aria-busy', 'false');
+  await expect(line).toHaveValue('draw');
+  await map.press('a');
+  await expect(line).toHaveValue('pins');
+  await map.press('Escape');
+  await line.selectOption('draw');
+  await page.getByRole('button', { name: 'Move point B' }).press('Enter');
+  await expect(line).toHaveValue('pins');
+  await page.keyboard.press('Escape');
+  await line.selectOption('draw');
+  await options.click();
+  await page.getByRole('button', { name: 'Move A', exact: true }).click();
+  await expect(line).toHaveValue('pins');
+  const marker = page.locator('[data-catalog-id="mi-p3-1-2"].catalog-marker');
+  await marker.press('Enter');
+  await expect(marker).toHaveCount(0);
+  await expect(map).toBeFocused();
+  await expect(page).toHaveURL(/#study\/1\/0\/-0.122[^/]*,0.1875,0\//);
+});
+test('Shift draws a rectangle and wheel zoom cancels a pending line', async ({ page }) => {
+  await page.getByRole('button', { name: 'Atlas', exact: true }).click();
+  const line = page.getByLabel('Cross-section line');
+  await line.selectOption('draw');
+  const canvas = page.locator('.explorer__canvas');
+  const preview = page.locator('.zoom-selection');
+  const box = await canvas.boundingBox();
+  if (!box) throw Error('No map');
+  const begin = async () => {
+    await page.mouse.move(box.x + 60, box.y + 50);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 180, box.y + 140, { steps: 4 });
+  };
+  await page.keyboard.down('Shift');
+  await begin();
+  await expect.poll(async () => (await preview.boundingBox())?.height).toBeGreaterThan(70);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await begin();
+  await expect(preview).toHaveCSS('height', '2px');
+  await page.mouse.wheel(0, -150);
+  await expect(page.locator('.coordinates__magnification')).not.toHaveText('1.00×');
+  await page.mouse.up();
+  await expect(line).toHaveValue('pins');
+  await expect(preview).toBeHidden();
+});
+test('large selections and cuts cannot silently replace shareable study coordinates', async ({
+  page,
+}) => {
+  await page.goto('/?v=1&c=1e101,0&s=2.5&sel=1e101,0#study/1/0');
+  await page.getByRole('button', { name: 'Set A here' }).click();
+  await expect(page.locator('.feedback')).toContainText('study is unchanged');
+  await expect(page.locator('.study-plot small').first()).toContainText('0.1875');
+  await page.getByLabel('Cross-section line').selectOption('draw');
+  const canvas = page.locator('.explorer__canvas');
+  await canvas.dragTo(canvas, {
+    sourcePosition: { x: 55, y: 55 },
+    targetPosition: { x: 125, y: 135 },
+  });
+  await expect(page.getByLabel('Cross-section line')).toHaveValue('pins');
+  await expect(page).toHaveURL(/#study\/1\/0\/0.1875,0,-0.875,0\/0.1875,0,-0.875,0$/);
+});
+test('the address trail keeps the map in view on a narrow Atlas screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?v=1&c=-0.11026826739331091,0.887461814882336&s=0.025#study/1/0');
+  await page
+    .locator('.nesting-trail')
+    .getByRole('button', { name: /Zoom to Main cardioid/ })
+    .click();
+  await expect(page.locator('.coordinates__magnification')).toHaveText('1.00×');
+  await expect(page.locator('.explorer__canvas')).toBeInViewport();
+});

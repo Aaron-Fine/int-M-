@@ -69,6 +69,8 @@ interface Hooks {
   redraw: () => void;
   placementChanged: () => void;
   drawMode: (active: boolean) => void;
+  drawing: () => boolean;
+  feedback: (message: string) => void;
 }
 function action(text: string, run: () => void) {
   const b = button(text);
@@ -122,15 +124,19 @@ function readSample(value: string | undefined) {
   const sample = Number(value);
   return value && Number.isInteger(sample) && sample >= 0 && sample <= 384 ? sample : 96;
 }
+const STUDY_LIMIT = 1e100;
+function validPair(pair: Pair) {
+  return pair.every(({ re, im }) => Math.abs(re) <= STUDY_LIMIT && Math.abs(im) <= STUDY_LIMIT);
+}
 function readPair(raw: string | undefined): Pair | undefined {
   if (!raw) return;
   const [a, b, c, d] = raw.split(',').map(parseShareDecimal);
   if (a === undefined || b === undefined || c === undefined || d === undefined) return;
-  if (Math.max(Math.abs(a), Math.abs(b), Math.abs(c), Math.abs(d)) > 1e100) return;
-  return [
+  const pair: Pair = [
     { re: a, im: b },
     { re: c, im: d },
   ];
+  return validPair(pair) ? pair : undefined;
 }
 const encodePair = (pair: Pair) => pair.flatMap((p) => [p.re, p.im]).join(',');
 const part = (name: string) => element('div', { className: 'study-' + name });
@@ -216,6 +222,7 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     inspect: hooks.inspect,
     redraw: hooks.redraw,
     placementChanged: hooks.placementChanged,
+    beforeArm: () => hooks.drawMode(false),
   });
   const useSelection = part('actions');
   const assign = (index: 0 | 1) => {
@@ -244,8 +251,8 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     source.append(option);
   }
   const follows = () => cut === pins;
-  function syncLine(active = false) {
-    source.value = active
+  function syncLine() {
+    source.value = hooks.drawing()
       ? 'draw'
       : follows()
         ? 'pins'
@@ -318,7 +325,16 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     hooks.overview();
     request();
   }
+  function acceptPair(pair: Pair) {
+    if (validPair(pair)) return true;
+    hooks.feedback(
+      'Pins and cross-sections require coordinates between −1e100 and 1e100. The study is unchanged.',
+    );
+    hooks.redraw();
+    return false;
+  }
   function replacePins(pair: Pair) {
+    if (!acceptPair(pair)) return;
     if (follows()) cut = pair;
     pins = pair;
     request();
@@ -625,6 +641,7 @@ export function createWorkspaces(shell: HTMLElement, hooks: Hooks) {
     syncLine,
     handles,
     trace: (points: Pair) => {
+      if (!acceptPair(points)) return;
       cut = points;
       request();
     },

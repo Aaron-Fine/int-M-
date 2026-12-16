@@ -9,6 +9,7 @@ interface Actions {
   inspect: (p: Complex) => void;
   redraw: () => void;
   placementChanged: () => void;
+  beforeArm: () => void;
 }
 const nameOf = (i: Index) => (i === 0 ? 'A' : 'B');
 
@@ -45,6 +46,7 @@ export function createHandles(actions: Actions) {
     choices.forEach((node, i) => node.setAttribute('aria-pressed', String(target === i)));
   }
   function arm(index: Index) {
+    actions.beforeArm();
     target = !guided && target === index ? undefined : index;
     if (!guided && target !== undefined) actions.inspect(actions.pins()[index]);
     announce();

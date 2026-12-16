@@ -31,7 +31,7 @@ import { catalogGroups, zoomSpanFor, zoomSpanForSize } from '../catalog/navigati
 import { createNestingLookup } from '../catalog/nesting';
 import { createCatalogIndex } from '../catalog/viewport-index';
 import { loadCatalogCore } from './catalog-core-client';
-import { createCatalogPanel } from './catalog-panel';
+import { createCatalogPanel, type CatalogCoreState } from './catalog-panel';
 import { angledAddressChain } from './angled-address';
 import { referencesLine } from './references';
 import { button, element, replaceChildren } from './dom';
@@ -555,7 +555,10 @@ export function mountApplication(host: HTMLElement): () => void {
       navigation.map();
     },
     profile: currentQualityProfile,
+    feedback: showFeedback,
+    drawing: () => state.interactionMode === 'line',
     drawMode: (active) => {
+      if (!active && pointerSession?.kind === 'line') cancelPointerSession(false);
       if (active) canvasStack.scrollIntoView({ block: 'center' });
       if (active || state.interactionMode === 'line') setInteractionMode(active ? 'line' : 'pan');
     },
@@ -607,11 +610,15 @@ export function mountApplication(host: HTMLElement): () => void {
       clearPresentationPreview();
       state.viewport = viewport;
       clearSelection();
-      restoreSelection(selection);
+      const restored = restoreSelection(selection);
       updateCatalogOverlay();
       updateCoordinateReadout();
       scheduleRender(true);
-      showFeedback('Previous map view restored.');
+      showFeedback(
+        restored
+          ? 'Previous map view restored.'
+          : 'Previous view restored. The selected catalog component is unavailable.',
+      );
     },
   });
   const sideStack = element('div', { className: 'side-stack' });
@@ -778,8 +785,11 @@ export function mountApplication(host: HTMLElement): () => void {
       const component = lookupCatalog(selection.id);
       // Only a well-formed period 5 to 12 id decodes without an entry (share-state.ts).
       if (component) inspectPoint(component.center, component);
-      else state.pendingCatalogId = selection.id;
+      else if (coreStatus === 'idle' || coreStatus === 'loading')
+        state.pendingCatalogId = selection.id;
+      else return false;
     }
+    return true;
   }
 
   /** `size` is the render size when the caller already measured it (the pointer-move path). */
@@ -991,6 +1001,7 @@ export function mountApplication(host: HTMLElement): () => void {
       requestAnimationFrame(() => canvasShell.classList.add('explorer--bounded'));
       return;
     }
+    if (pointerSession?.kind === 'line') cancelPointerSession(false);
     remember(state.viewport, wheel);
     const size = dimensions();
     applyPresentationPreview(
@@ -1068,6 +1079,7 @@ export function mountApplication(host: HTMLElement): () => void {
       renderCanvas.classList.add('explorer__canvas--grabbing');
     } else {
       canvasShell.classList.add('explorer--selecting');
+      zoomSelection.classList.toggle('zoom-selection--line', pointerSession.kind === 'line');
       updateZoomSelection(origin, origin);
     }
   }
@@ -1088,6 +1100,7 @@ export function mountApplication(host: HTMLElement): () => void {
     clearPresentationPreview();
     renderCanvas.classList.remove('explorer__canvas--grabbing');
     canvasShell.classList.remove('explorer--selecting');
+    zoomSelection.classList.remove('zoom-selection--line');
     zoomSelection.removeAttribute('style');
     if (announce) {
       showFeedback(session.kind === 'pan' ? 'Pan cancelled.' : 'Selection cancelled.');
@@ -1216,7 +1229,7 @@ export function mountApplication(host: HTMLElement): () => void {
   let catalogIndex = createCatalogIndex(COMPONENT_CATALOG);
   let nestingLookup = createNestingLookup(catalogIndex);
   let catalogByName = catalogNames(COMPONENT_CATALOG);
-  let catalogCoreRequested = false;
+  let coreStatus: 'idle' | CatalogCoreState = 'idle';
 
   /** The loaded entry with this id or alias. */
   function lookupCatalog(idOrAlias: string | undefined): CatalogComponent | undefined {
@@ -1251,7 +1264,8 @@ export function mountApplication(host: HTMLElement): () => void {
     nestingLookup = createNestingLookup(index);
     catalogByName = names;
     catalogPanel.addGroups(groups);
-    catalogPanel.setCoreState('ready');
+    coreStatus = 'ready';
+    catalogPanel.setCoreState(coreStatus);
     branches.load(components);
     const pending = state.pendingCatalogId;
     delete state.pendingCatalogId;
@@ -1263,7 +1277,8 @@ export function mountApplication(host: HTMLElement): () => void {
 
   function onCatalogCoreFailure(reason: unknown): void {
     console.error('catalog core:', reason);
-    catalogPanel.setCoreState('failed');
+    coreStatus = 'failed';
+    catalogPanel.setCoreState(coreStatus);
     if (state.pendingCatalogId === undefined) return;
     delete state.pendingCatalogId;
     showLinkNotice(
@@ -1273,8 +1288,8 @@ export function mountApplication(host: HTMLElement): () => void {
 
   /** Loads periods 5 to 12 off the main thread, after the first stable frame (MI-PERF-003). */
   function requestCatalogCore(): void {
-    if (catalogCoreRequested) return;
-    catalogCoreRequested = true;
+    if (coreStatus !== 'idle') return;
+    coreStatus = 'loading';
     loadCatalogCore({ url: coreUrl, manifest: coreManifest })
       .then(adoptCatalogCore, onCatalogCoreFailure)
       // A throw after the hand-over has committed is a bug, not a failed load.
@@ -1490,7 +1505,15 @@ export function mountApplication(host: HTMLElement): () => void {
       }
       visible.push(marker);
     }
+    reconcileMarkers(visible);
+  }
+
+  function reconcileMarkers(visible: readonly HTMLButtonElement[]) {
     const shown = new Set<Element>(visible);
+    const focused = document.activeElement;
+    if (focused?.parentElement === catalogOverlay && !shown.has(focused)) {
+      renderCanvas.focus({ preventScroll: true });
+    }
     for (const [id, marker] of catalogMarkers) {
       if (!shown.has(marker)) catalogMarkers.delete(id);
     }
@@ -1585,7 +1608,7 @@ export function mountApplication(host: HTMLElement): () => void {
   function setInteractionMode(mode: InteractionMode): void {
     state.interactionMode = mode;
     study.handles.cancel();
-    study.syncLine(mode === 'line');
+    study.syncLine();
     canvasShell.classList.toggle('drawing-cut', mode === 'line');
     panToolButton.setAttribute('aria-pressed', String(mode === 'pan'));
     regionToolButton.setAttribute('aria-pressed', String(mode === 'region'));
@@ -1687,6 +1710,7 @@ export function mountApplication(host: HTMLElement): () => void {
     }
     renderCanvas.classList.remove('explorer__canvas--grabbing');
     canvasShell.classList.remove('explorer--selecting');
+    zoomSelection.classList.remove('zoom-selection--line');
     zoomSelection.removeAttribute('style');
     const session = pointerSession;
     if (session.kind === 'line') {
@@ -1750,6 +1774,7 @@ export function mountApplication(host: HTMLElement): () => void {
 
   /** One arrow-key pan of a tenth of the view; the image moves by (sx, sy) steps. */
   function panByKey(sx: number, sy: number): void {
+    if (pointerSession?.kind === 'line') cancelPointerSession(false);
     remember();
     applyPresentationPreview(`translate3d(${sx * 10}%, ${sy * 10}%, 0)`);
     performance.mark('mi:interaction-feedback');
