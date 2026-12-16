@@ -36,7 +36,7 @@ import { angledAddressChain } from './angled-address';
 import { referencesLine } from './references';
 import { button, element, replaceChildren } from './dom';
 import { setIcon } from './icons';
-import { planMarkers, MARKER_HIT_REM, COMPACT_HIT_REM } from './marker-density';
+import { type PlannedMarker, planMarkers, MARKER_HIT_REM, COMPACT_HIT_REM } from './marker-density';
 import { createNestingTrail } from './nesting-trail';
 import { createSemanticLegend } from './semantic-legend';
 import {
@@ -1377,6 +1377,39 @@ export function mountApplication(host: HTMLElement): () => void {
     };
   }
 
+  // Keep Chapter 1's two callouts on opposite sides of the real axis.
+  // Measure at the larger guide font and leave space around every visible glyph.
+  function introCalloutOffset(
+    point: PlannedMarker,
+    markers: readonly PlannedMarker[],
+    rect: DOMRect,
+    rem: number,
+    measure: ReturnType<typeof labelMeasurer>,
+  ) {
+    const measured = measure?.(point.component.label) ?? 8 * rem;
+    const halfWidth = (measured * (0.78 / 0.67)) / 2 + 0.5 * rem;
+    const x = point.x * rect.width;
+    const direction = point.component.period === 1 ? 1 : -1;
+    for (let distance = 1.9; distance <= 7; distance += 0.25) {
+      const offset = direction * distance * rem;
+      const y = point.y * rect.height + offset;
+      if (Math.min(y, rect.height - y) < 1.25 * rem) break;
+      for (const shift of [0, -rem, rem, -2 * rem, 2 * rem]) {
+        const center = x + shift;
+        if (Math.min(center, rect.width - center) < halfWidth) continue;
+        if (
+          !markers.some(
+            (m) =>
+              Math.abs(m.x * rect.width - center) < halfWidth &&
+              Math.abs(m.y * rect.height - y) < 1.2 * rem,
+          )
+        )
+          return { x: shift, y: offset };
+      }
+    }
+    return undefined;
+  }
+
   /**
    * Shows the markers the density policy chooses (src/ui/marker-density.ts):
    * at most 40, lowest periods first, in catalog order. Moves the existing
@@ -1398,6 +1431,7 @@ export function mountApplication(host: HTMLElement): () => void {
     }
     const rect = canvasStack.getBoundingClientRect();
     // The 1 px floor only matters before layout, while the canvas is 0x0.
+    const measureLabel = labelMeasurer();
     const plan = planMarkers({
       index: catalogIndex,
       // The frame on screen, so markers stay registered to the image until a new one arrives.
@@ -1406,7 +1440,7 @@ export function mountApplication(host: HTMLElement): () => void {
       height: Math.max(1, Math.round(rect.height)),
       remPx: remPx(),
       selectedId: state.selectedCatalogId,
-      labelWidthPx: labelMeasurer(),
+      labelWidthPx: measureLabel,
     });
     // A covered center remains reachable from the catalog panel.
     const handles = study.overlay.hidden
@@ -1433,6 +1467,14 @@ export function mountApplication(host: HTMLElement): () => void {
       if (marker === undefined) {
         marker = createCatalogMarker(component);
         catalogMarkers.set(component.id, marker);
+      }
+      if (component.period <= 2) {
+        const offset = introCalloutOffset(planned, plan.markers, rect, rem, measureLabel);
+        marker.classList.toggle('catalog-marker--room-for-callout', offset !== undefined);
+        if (offset !== undefined) {
+          marker.style.setProperty('--callout-x', String(offset.x) + 'px');
+          marker.style.setProperty('--callout-y', String(offset.y) + 'px');
+        }
       }
       marker.classList.toggle('catalog-marker--left-facing', planned.leftFacing);
       marker.classList.toggle('catalog-marker--compact', planned.compact);

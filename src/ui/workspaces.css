@@ -563,6 +563,20 @@ body {
 .study-plots > .study-plot:only-of-type {
   grid-column: 1/-1;
 }
+.workspace[data-mode='guide'][data-chapter='0']
+  .explorer:not(.explorer--expanded-labels)
+  .catalog-marker--room-for-callout
+  .catalog-marker__label {
+  display: block;
+  left: calc(50% + var(--callout-x));
+  right: auto;
+  transform: translate(-50%, -50%);
+  top: calc(50% + var(--callout-y));
+  font-size: 0.78rem;
+  background: var(--surface);
+  color: var(--accent);
+  border: 1px solid var(--line-strong);
+}
 .workspace[data-mode='guide'][data-chapter='1']
   .catalog-marker--period-3:not(.catalog-marker--label-hidden)
   .catalog-marker__label {

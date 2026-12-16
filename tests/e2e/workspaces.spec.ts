@@ -353,3 +353,37 @@ test('Atlas assignment and Laboratory transition keep keyboard focus', async ({ 
   await page.getByRole('button', { name: /Compare A and B in Laboratory/ }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Compare attraction rates' })).toBeFocused();
 });
+
+test('Chapter 1 names both centers without covering their markers', async ({ page }) => {
+  for (const [width, height] of [
+    [1440, 900],
+    [1280, 720],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const markers = [...document.querySelectorAll('.catalog-marker__dot')].map((e) =>
+            e.getBoundingClientRect(),
+          );
+          const labels = [
+            ...document.querySelectorAll(
+              '.catalog-marker--room-for-callout .catalog-marker__label',
+            ),
+          ];
+          return labels.filter((e) => {
+            const r = e.getBoundingClientRect();
+            return (
+              r.width > 0 &&
+              markers.every(
+                (m) =>
+                  m.right <= r.left || m.left >= r.right || m.bottom <= r.top || m.top >= r.bottom,
+              )
+            );
+          }).length;
+        }),
+      )
+      .toBe(2);
+  }
+});
