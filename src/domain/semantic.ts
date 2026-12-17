@@ -5,6 +5,32 @@ export type Rgba = readonly [red: number, green: number, blue: number, alpha: nu
 
 const clampByte = (value: number): number => Math.max(0, Math.min(255, Math.round(value)));
 
+// Precompute the shared legend/raster colors once, keeping the inner loop allocation-free.
+function ramp(stops: readonly Rgba[]): (value: number) => Rgba {
+  const colors = Array.from({ length: 1025 }, (_, i): Rgba => {
+    const position = (i / 1024) * (stops.length - 1);
+    const index = Math.floor(position);
+    const left = stops[index] ?? colorForUnresolved();
+    const right = stops[index + 1] ?? left;
+    const channel = (k: 0 | 1 | 2) =>
+      clampByte(left[k] + (position - index) * (right[k] - left[k]));
+    return [channel(0), channel(1), channel(2), 255];
+  });
+  return (value) => colors[Math.round(value * 1024)] ?? colorForUnresolved();
+}
+
+export const stabilityColor = ramp([
+  [26, 66, 96, 255],
+  [40, 117, 143, 255],
+  [53, 167, 172, 255],
+  [124, 213, 174, 255],
+  [249, 239, 174, 255],
+]);
+export const exteriorColor = ramp([
+  [6, 17, 29, 255],
+  [17, 44, 67, 255],
+]);
+
 const hslToRgba = (hue: number, saturation: number, lightness: number): Rgba => {
   const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
   const sector = (((hue % 360) + 360) % 360) / 60;
@@ -54,8 +80,7 @@ export const unresolvedTextureColors = (): readonly [Rgba, Rgba] => {
 export const colorForEscaped = (smoothIteration: number, view: SemanticView): Rgba => {
   const band = escapeBand(smoothIteration);
   if (view === 'stability') {
-    const value = clampByte(18 + 42 * band);
-    return [value, value, value, 255];
+    return exteriorColor(band);
   }
   return hslToRgba(210 + 35 * band, 0.55, 0.12 + 0.16 * band);
 };
@@ -83,8 +108,7 @@ export const colorForAttracting = (
     case 'stability': {
       const stabilityExponent = -Math.log(multiplierMagnitude) / period;
       const normalized = Number.isFinite(stabilityExponent) ? 1 - Math.exp(-stabilityExponent) : 1;
-      const value = clampByte(35 + 205 * normalized);
-      return [value, value, value, 255];
+      return stabilityColor(normalized);
     }
   }
 };

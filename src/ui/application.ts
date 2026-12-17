@@ -1,3 +1,6 @@
+import { createMapNavigation } from './map-navigation';
+import { createBranchOverlay } from './branch-overlay';
+import { createWorkspaces } from './workspaces';
 import type { Complex, EvidenceFlag, EvidenceSource, OrbitResult } from '../domain';
 import { DYNAMICS_PORTRAIT_SIZE, type DynamicsPortrait } from '../domain/dynamics-portrait';
 import type {
@@ -28,12 +31,12 @@ import { catalogGroups, zoomSpanFor, zoomSpanForSize } from '../catalog/navigati
 import { createNestingLookup } from '../catalog/nesting';
 import { createCatalogIndex } from '../catalog/viewport-index';
 import { loadCatalogCore } from './catalog-core-client';
-import { createCatalogPanel } from './catalog-panel';
+import { createCatalogPanel, type CatalogCoreState } from './catalog-panel';
 import { angledAddressChain } from './angled-address';
 import { referencesLine } from './references';
 import { button, element, replaceChildren } from './dom';
 import { setIcon } from './icons';
-import { planMarkers } from './marker-density';
+import { type PlannedMarker, planMarkers, MARKER_HIT_REM, COMPACT_HIT_REM } from './marker-density';
 import { createNestingTrail } from './nesting-trail';
 import { createSemanticLegend } from './semantic-legend';
 import {
@@ -105,7 +108,7 @@ interface CanvasPoint {
   readonly y: number;
 }
 
-type InteractionMode = 'pan' | 'region';
+type InteractionMode = 'pan' | 'region' | 'line';
 const RENDER_DELAY_MS = 65;
 /** Quiet time after a settled view before the address bar records it (ADR 0009). */
 const URL_WRITE_DELAY_MS = 500;
@@ -361,7 +364,10 @@ export function mountApplication(host: HTMLElement): () => void {
     },
   });
 
-  const guidance = createGuidance();
+  const guidance = createGuidance(() => {
+    const notice = linkNotice.querySelector('button');
+    (notice ?? renderCanvas).focus({ preventScroll: true });
+  });
   const inspector = createInspector((rotation, period) => locateChild(rotation, period));
   const legend = createSemanticLegend();
   legend.update(state.semanticView);
@@ -370,9 +376,7 @@ export function mountApplication(host: HTMLElement): () => void {
     onActivate: (component) => {
       activateCatalogEntry(component);
     },
-    onShowView: () => {
-      canvasShell.scrollIntoView({ block: 'start' });
-    },
+    onShowView: () => navigation.showView(),
   });
   const catalogOverlay = element('div', {
     className: 'catalog-overlay',
@@ -515,14 +519,126 @@ export function mountApplication(host: HTMLElement): () => void {
     className: 'side-panel',
     attributes: { 'aria-label': 'Interpretation' },
   });
-  sidePanel.append(inspector.element, legend.element, catalogPanel.element);
 
   const workspace = element('main', { className: 'workspace' });
   const primary = element('div', { className: 'primary' });
-  primary.append(linkNotice, controls, canvasShell);
-  workspace.append(primary, sidePanel);
+  const study = createWorkspaces(workspace, {
+    inspect: inspectPoint,
+    showFigure: (kind) => {
+      const figure = inspector.element.querySelector<HTMLElement>(
+        kind === 'cycle' ? '.portrait' : '.lens',
+      );
+      if (figure) navigation.jump(figure);
+    },
+    focusMap: () => navigation.map(),
+    fitPins: ([a, b]) => {
+      const size = dimensions();
+      const extent = Math.max(
+        Math.abs(a.im - b.im),
+        (Math.abs(a.re - b.re) * size.height) / size.width,
+      );
+      const spanY = Math.min(MAX_SCALE, Math.max(MIN_SCALE, extent * 1.6 || state.viewport.spanY));
+      cancelPointerSession(false);
+      remember();
+      clearPresentationPreview();
+      state.viewport = { center: { re: (a.re + b.re) / 2, im: (a.im + b.im) / 2 }, spanY };
+      updateCoordinateReadout();
+      scheduleRender(true);
+      navigation.map();
+      if (spanY < extent)
+        showFeedback(
+          'At the widest zoom these points are too far apart. Use Point options to move one.',
+        );
+    },
+    visit: (entry) => {
+      activateCatalogEntry(entry, true);
+      navigation.map();
+    },
+    profile: currentQualityProfile,
+    feedback: showFeedback,
+    drawing: () => state.interactionMode === 'line',
+    drawMode: (active) => {
+      if (!active && pointerSession?.kind === 'line') cancelPointerSession(false);
+      if (active) canvasStack.scrollIntoView({ block: 'center' });
+      if (active || state.interactionMode === 'line') setInteractionMode(active ? 'line' : 'pan');
+    },
+    redraw: () => study.layout(state.viewport, dimensions()),
+    placementChanged: () => updateInteractionHint(state.interactionMode),
+    overview: () => {
+      resetView();
+      if (state.semanticView !== 'stability') {
+        semanticSelect.value = 'stability';
+        semanticSelect.dispatchEvent(new Event('change'));
+      }
+    },
+    changed: scheduleUrlWrite,
+    navigate: () => {
+      sidePanel.scrollTop = 0;
+      primary.scrollTop = 0;
+    },
+    refresh: () => {
+      updateInteractionHint(state.interactionMode);
+      updateSelectedPointMarker();
+      updateCatalogOverlay();
+      scheduleUrlWrite();
+    },
+  });
+  const branches = createBranchOverlay(() => branches.layout(state.viewport, dimensions()));
+  canvasStack.insertBefore(branches.canvas, catalogOverlay);
+  header.insertBefore(study.nav, header.lastElementChild);
+  canvasStack.insertBefore(study.overlay, selectedPointMarker);
+  sidePanel.append(
+    guidance.element,
+    study.guide,
+    study.table,
+    branches.controls,
+    inspector.element,
+    legend.element,
+    catalogPanel.element,
+  );
+  primary.append(linkNotice, study.heading, controls, canvasShell, study.strip, study.below);
 
-  replaceChildren(host, [header, workspace, guidance.element]);
+  const navigation = createMapNavigation({
+    side: sidePanel,
+    canvas: renderCanvas,
+    inspector: inspector.element,
+    legend: legend.element,
+    find: catalogPanel.findInput,
+    restore: ({ viewport, selection }) => {
+      cancelPointerSession(false);
+      setInteractionMode('pan');
+      clearPresentationPreview();
+      state.viewport = viewport;
+      clearSelection();
+      const restored = restoreSelection(selection);
+      updateCatalogOverlay();
+      updateCoordinateReadout();
+      scheduleRender(true);
+      showFeedback(
+        restored
+          ? 'Previous map view restored.'
+          : 'Previous view restored. The selected catalog component is unavailable.',
+      );
+    },
+  });
+  const sideStack = element('div', { className: 'side-stack' });
+  sideStack.append(navigation.bar, sidePanel);
+  workspace.append(primary, sideStack);
+  function remember(viewport = state.viewport, wheel = false) {
+    navigation.remember({ viewport, selection: currentSelection() }, wheel);
+  }
+  primary.addEventListener('pointerdown', guidance.hide);
+  navigation.bar.addEventListener('pointerdown', guidance.hide);
+  sidePanel.addEventListener('click', (event) => {
+    if (
+      event.target instanceof Element &&
+      !guidance.element.contains(event.target) &&
+      event.target.closest('button')
+    )
+      guidance.hide();
+  });
+  study.nav.addEventListener('click', guidance.hide);
+  replaceChildren(host, [header, workspace]);
   updateCoordinateReadout();
 
   let renderTimer: ReturnType<typeof setTimeout> | undefined;
@@ -590,12 +706,9 @@ export function mountApplication(host: HTMLElement): () => void {
     // address keeps its last settled value rather than throwing.
     if (!isEncodableShareState(shareState)) return;
     const search = addressBarSearch(window.location.search, shareState);
-    if (search === window.location.search) return;
-    history.replaceState(
-      history.state,
-      '',
-      `${window.location.pathname}${search}${window.location.hash}`,
-    );
+    const hash = study.fragment() || (location.hash.startsWith('#study/') ? '' : location.hash);
+    if (search === window.location.search && hash === location.hash) return;
+    history.replaceState(history.state, '', `${window.location.pathname}${search}${hash}`);
   }
 
   // The query the page opened with: a refused or adjusted link stays in the
@@ -639,7 +752,8 @@ export function mountApplication(host: HTMLElement): () => void {
       showFeedback('Could not create a link for this view.');
       return;
     }
-    const link = shareLink(window.location.origin, window.location.pathname, shareState);
+    const link =
+      shareLink(window.location.origin, window.location.pathname, shareState) + study.fragment();
     try {
       await navigator.clipboard.writeText(link);
       showFeedback('Link to this view copied.');
@@ -661,15 +775,21 @@ export function mountApplication(host: HTMLElement): () => void {
         showLinkNotice(notice);
       }, 0);
     }
-    const selection = startup.selection;
+    restoreSelection(startup.selection);
+  }
+
+  function restoreSelection(selection: ShareSelection | undefined) {
     if (selection?.kind === 'point') {
       inspectPoint(selection.point);
     } else if (selection?.kind === 'catalog') {
       const component = lookupCatalog(selection.id);
       // Only a well-formed period 5 to 12 id decodes without an entry (share-state.ts).
       if (component) inspectPoint(component.center, component);
-      else state.pendingCatalogId = selection.id;
+      else if (coreStatus === 'idle' || coreStatus === 'loading')
+        state.pendingCatalogId = selection.id;
+      else return false;
     }
+    return true;
   }
 
   /** `size` is the render size when the caller already measured it (the pointer-move path). */
@@ -699,6 +819,8 @@ export function mountApplication(host: HTMLElement): () => void {
   }
 
   function updateSelectedPointMarker(size = dimensions()): void {
+    study.layout(state.viewport, size);
+    branches.layout(state.viewport, size);
     if (!state.selectedPoint) {
       selectedPointMarker.hidden = true;
       return;
@@ -863,7 +985,11 @@ export function mountApplication(host: HTMLElement): () => void {
     if (state.semanticView === 'period') legend.update('period', frame.periodKey, frame.stage);
   }
 
-  function zoom(direction: 'in' | 'out', anchor: CanvasPoint = { x: 0.5, y: 0.5 }): void {
+  function zoom(
+    direction: 'in' | 'out',
+    anchor: CanvasPoint = { x: 0.5, y: 0.5 },
+    wheel = false,
+  ): void {
     const factor = direction === 'in' ? 1 / ZOOM_FACTOR : ZOOM_FACTOR;
     const requestedScale = state.viewport.spanY * factor;
     const nextScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, requestedScale));
@@ -875,6 +1001,8 @@ export function mountApplication(host: HTMLElement): () => void {
       requestAnimationFrame(() => canvasShell.classList.add('explorer--bounded'));
       return;
     }
+    if (pointerSession?.kind === 'line') cancelPointerSession(false);
+    remember(state.viewport, wheel);
     const size = dimensions();
     applyPresentationPreview(
       `scale(${state.viewport.spanY / nextScale})`,
@@ -892,13 +1020,7 @@ export function mountApplication(host: HTMLElement): () => void {
     scheduleRender();
   }
 
-  function resetView(): void {
-    // A pan or area selection still in progress would otherwise resume from its saved view.
-    cancelPointerSession(false);
-    state.viewport = {
-      center: { ...DEFAULT_VIEWPORT.center },
-      spanY: DEFAULT_VIEWPORT.spanY,
-    };
+  function clearSelection() {
     delete state.selectedPoint;
     delete state.selectedCatalogId;
     delete state.pendingCatalogId;
@@ -906,7 +1028,22 @@ export function mountApplication(host: HTMLElement): () => void {
     state.activeInspectionRequestId = 0;
     state.activeChildRequestId = 0;
     inspector.clear();
+    study.select();
+    branches.select();
+    workspace.classList.remove('has-point');
     selectedPointStatus.textContent = 'No point selected.';
+  }
+
+  function resetView(): void {
+    // A pan or area selection still in progress would otherwise resume from its saved view.
+    cancelPointerSession(false);
+    if (state.interactionMode === 'line') setInteractionMode('pan');
+    if (!isDefaultViewport(state.viewport) || state.selectedPoint) remember();
+    state.viewport = {
+      center: { ...DEFAULT_VIEWPORT.center },
+      spanY: DEFAULT_VIEWPORT.spanY,
+    };
+    clearSelection();
     clearPresentationPreview();
     updateCatalogOverlay();
     updateCoordinateReadout();
@@ -931,7 +1068,7 @@ export function mountApplication(host: HTMLElement): () => void {
     const origin = canvasPoint(event);
     pointerSession = {
       pointerId: event.pointerId,
-      kind: state.interactionMode === 'region' || event.shiftKey ? 'region' : 'pan',
+      kind: event.shiftKey ? 'region' : state.interactionMode,
       origin,
       latest: origin,
       viewport: state.viewport,
@@ -942,6 +1079,7 @@ export function mountApplication(host: HTMLElement): () => void {
       renderCanvas.classList.add('explorer__canvas--grabbing');
     } else {
       canvasShell.classList.add('explorer--selecting');
+      zoomSelection.classList.toggle('zoom-selection--line', pointerSession.kind === 'line');
       updateZoomSelection(origin, origin);
     }
   }
@@ -949,6 +1087,7 @@ export function mountApplication(host: HTMLElement): () => void {
   function cancelPointerSession(announce: boolean): void {
     const session = pointerSession;
     if (!session) return;
+    if (session.kind === 'line') setInteractionMode('pan');
     if (session.kind === 'pan') {
       state.viewport = session.viewport;
       updateCoordinateReadout();
@@ -961,9 +1100,10 @@ export function mountApplication(host: HTMLElement): () => void {
     clearPresentationPreview();
     renderCanvas.classList.remove('explorer__canvas--grabbing');
     canvasShell.classList.remove('explorer--selecting');
+    zoomSelection.classList.remove('zoom-selection--line');
     zoomSelection.removeAttribute('style');
     if (announce) {
-      showFeedback(session.kind === 'region' ? 'Area selection cancelled.' : 'Pan cancelled.');
+      showFeedback(session.kind === 'pan' ? 'Pan cancelled.' : 'Selection cancelled.');
     }
   }
 
@@ -984,6 +1124,7 @@ export function mountApplication(host: HTMLElement): () => void {
       point.x * size.width,
       point.y * size.height,
     );
+    study.handles.place(complexPoint);
     inspectPoint(complexPoint);
   }
 
@@ -997,6 +1138,9 @@ export function mountApplication(host: HTMLElement): () => void {
     }
     const coordinate = formattedSelectedPoint(complexPoint);
     inspector.loading(coordinate, component);
+    study.select(complexPoint);
+    branches.select(component);
+    workspace.classList.add('has-point');
     selectedPointStatus.textContent = `Selected point c = ${coordinate}. Computing evidence.`;
     state.requestId += 1;
     state.activeInspectionRequestId = state.requestId;
@@ -1051,6 +1195,7 @@ export function mountApplication(host: HTMLElement): () => void {
       return;
     }
     cancelPointerSession(false);
+    remember();
     clearPresentationPreview();
     state.viewport = { center: { ...child.center }, spanY: zoomSpanForSize(child.size) };
     updateCoordinateReadout();
@@ -1060,14 +1205,18 @@ export function mountApplication(host: HTMLElement): () => void {
   }
 
   /** Zooms to a catalog entry and selects it: the catalog panel's action (MI-UX-020). */
-  function activateCatalogEntry(component: CatalogComponent): void {
+  function activateCatalogEntry(component: CatalogComponent, fromGuide = false): void {
     cancelPointerSession(false);
+    remember();
     clearPresentationPreview();
-    state.viewport = { center: { ...component.center }, spanY: zoomSpanFor(component) };
+    state.viewport = {
+      center: { ...component.center },
+      spanY: fromGuide && component.period === 1 ? 1.6 : zoomSpanFor(component),
+    };
     updateCoordinateReadout();
     inspectPoint(component.center, component);
     showFeedback(`Zoomed to ${component.label}.`);
-    catalogPanel.confirm(component);
+    if (!fromGuide) catalogPanel.confirm(component);
     scheduleRender(true);
   }
 
@@ -1080,7 +1229,7 @@ export function mountApplication(host: HTMLElement): () => void {
   let catalogIndex = createCatalogIndex(COMPONENT_CATALOG);
   let nestingLookup = createNestingLookup(catalogIndex);
   let catalogByName = catalogNames(COMPONENT_CATALOG);
-  let catalogCoreRequested = false;
+  let coreStatus: 'idle' | CatalogCoreState = 'idle';
 
   /** The loaded entry with this id or alias. */
   function lookupCatalog(idOrAlias: string | undefined): CatalogComponent | undefined {
@@ -1115,7 +1264,9 @@ export function mountApplication(host: HTMLElement): () => void {
     nestingLookup = createNestingLookup(index);
     catalogByName = names;
     catalogPanel.addGroups(groups);
-    catalogPanel.setCoreState('ready');
+    coreStatus = 'ready';
+    catalogPanel.setCoreState(coreStatus);
+    branches.load(components);
     const pending = state.pendingCatalogId;
     delete state.pendingCatalogId;
     const component = lookupCatalog(pending);
@@ -1126,7 +1277,8 @@ export function mountApplication(host: HTMLElement): () => void {
 
   function onCatalogCoreFailure(reason: unknown): void {
     console.error('catalog core:', reason);
-    catalogPanel.setCoreState('failed');
+    coreStatus = 'failed';
+    catalogPanel.setCoreState(coreStatus);
     if (state.pendingCatalogId === undefined) return;
     delete state.pendingCatalogId;
     showLinkNotice(
@@ -1136,8 +1288,8 @@ export function mountApplication(host: HTMLElement): () => void {
 
   /** Loads periods 5 to 12 off the main thread, after the first stable frame (MI-PERF-003). */
   function requestCatalogCore(): void {
-    if (catalogCoreRequested) return;
-    catalogCoreRequested = true;
+    if (coreStatus !== 'idle') return;
+    coreStatus = 'loading';
     loadCatalogCore({ url: coreUrl, manifest: coreManifest })
       .then(adoptCatalogCore, onCatalogCoreFailure)
       // A throw after the hand-over has committed is a bug, not a failed load.
@@ -1199,6 +1351,7 @@ export function mountApplication(host: HTMLElement): () => void {
     });
     marker.addEventListener('click', (event) => {
       if (event.detail !== 0) return;
+      study.handles.place(component.center);
       inspectPoint(component.center, component);
     });
     return marker;
@@ -1239,6 +1392,39 @@ export function mountApplication(host: HTMLElement): () => void {
     };
   }
 
+  // Keep Chapter 1's two callouts on opposite sides of the real axis.
+  // Measure at the larger guide font and leave space around every visible glyph.
+  function introCalloutOffset(
+    point: PlannedMarker,
+    markers: readonly PlannedMarker[],
+    rect: DOMRect,
+    rem: number,
+    measure: ReturnType<typeof labelMeasurer>,
+  ) {
+    const measured = measure?.(point.component.label) ?? 8 * rem;
+    const halfWidth = (measured * (0.78 / 0.67)) / 2 + 0.5 * rem;
+    const x = point.x * rect.width;
+    const direction = point.component.period === 1 ? 1 : -1;
+    for (let distance = 1.9; distance <= 7; distance += 0.25) {
+      const offset = direction * distance * rem;
+      const y = point.y * rect.height + offset;
+      if (Math.min(y, rect.height - y) < 1.25 * rem) break;
+      for (const shift of [0, -rem, rem, -2 * rem, 2 * rem]) {
+        const center = x + shift;
+        if (Math.min(center, rect.width - center) < halfWidth) continue;
+        if (
+          !markers.some(
+            (m) =>
+              Math.abs(m.x * rect.width - center) < halfWidth &&
+              Math.abs(m.y * rect.height - y) < 1.2 * rem,
+          )
+        )
+          return { x: shift, y: offset };
+      }
+    }
+    return undefined;
+  }
+
   /**
    * Shows the markers the density policy chooses (src/ui/marker-density.ts):
    * at most 40, lowest periods first, in catalog order. Moves the existing
@@ -1260,6 +1446,7 @@ export function mountApplication(host: HTMLElement): () => void {
     }
     const rect = canvasStack.getBoundingClientRect();
     // The 1 px floor only matters before layout, while the canvas is 0x0.
+    const measureLabel = labelMeasurer();
     const plan = planMarkers({
       index: catalogIndex,
       // The frame on screen, so markers stay registered to the image until a new one arrives.
@@ -1268,15 +1455,41 @@ export function mountApplication(host: HTMLElement): () => void {
       height: Math.max(1, Math.round(rect.height)),
       remPx: remPx(),
       selectedId: state.selectedCatalogId,
-      labelWidthPx: labelMeasurer(),
+      labelWidthPx: measureLabel,
     });
+    // A covered center remains reachable from the catalog panel.
+    const handles = study.overlay.hidden
+      ? []
+      : [study.handles.a, study.handles.b].map((node) => node.getBoundingClientRect());
+    const rem = remPx();
     const visible: HTMLButtonElement[] = [];
     for (const planned of plan.markers) {
+      const radius = (rem * (planned.compact ? COMPACT_HIT_REM : MARKER_HIT_REM)) / 2;
+      const x = rect.left + planned.x * rect.width,
+        y = rect.top + planned.y * rect.height;
+      if (
+        handles.some(
+          (h) =>
+            x + radius > h.left &&
+            x - radius < h.right &&
+            y + radius > h.top &&
+            y - radius < h.bottom,
+        )
+      )
+        continue;
       const { component } = planned;
       let marker = catalogMarkers.get(component.id);
       if (marker === undefined) {
         marker = createCatalogMarker(component);
         catalogMarkers.set(component.id, marker);
+      }
+      if (component.period <= 2) {
+        const offset = introCalloutOffset(planned, plan.markers, rect, rem, measureLabel);
+        marker.classList.toggle('catalog-marker--room-for-callout', offset !== undefined);
+        if (offset !== undefined) {
+          marker.style.setProperty('--callout-x', String(offset.x) + 'px');
+          marker.style.setProperty('--callout-y', String(offset.y) + 'px');
+        }
       }
       marker.classList.toggle('catalog-marker--left-facing', planned.leftFacing);
       marker.classList.toggle('catalog-marker--compact', planned.compact);
@@ -1292,7 +1505,15 @@ export function mountApplication(host: HTMLElement): () => void {
       }
       visible.push(marker);
     }
+    reconcileMarkers(visible);
+  }
+
+  function reconcileMarkers(visible: readonly HTMLButtonElement[]) {
     const shown = new Set<Element>(visible);
+    const focused = document.activeElement;
+    if (focused?.parentElement === catalogOverlay && !shown.has(focused)) {
+      renderCanvas.focus({ preventScroll: true });
+    }
     for (const [id, marker] of catalogMarkers) {
       if (!shown.has(marker)) catalogMarkers.delete(id);
     }
@@ -1310,7 +1531,27 @@ export function mountApplication(host: HTMLElement): () => void {
   }
 
   const onDocumentKeydown = (event: KeyboardEvent): void => {
-    if (event.key !== 'Escape') return;
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.key.toLowerCase() === 'k'
+    ) {
+      event.preventDefault();
+      guidance.hide();
+      navigation.find();
+      return;
+    }
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (guidance.hide()) {
+      renderCanvas.focus({ preventScroll: true });
+      return;
+    }
+    if (study.handles.cancel()) return;
+    if (!pointerSession && state.interactionMode === 'line') {
+      setInteractionMode('pan');
+      return;
+    }
     if (pointerSession !== undefined) {
       // An active pan or selection keeps Escape for itself.
       event.preventDefault();
@@ -1318,7 +1559,14 @@ export function mountApplication(host: HTMLElement): () => void {
       return;
     }
     // Otherwise Escape anywhere restores a pressed legend isolation.
-    if (!event.defaultPrevented) legend.restore();
+    legend.restore();
+    if (
+      event.target instanceof Node &&
+      (catalogPanel.element.contains(event.target) ||
+        inspector.element.contains(event.target) ||
+        legend.element.contains(event.target))
+    )
+      navigation.map();
   };
   document.addEventListener('keydown', onDocumentKeydown);
 
@@ -1336,6 +1584,7 @@ export function mountApplication(host: HTMLElement): () => void {
 
   semanticSelect.addEventListener('change', () => {
     state.semanticView = semanticSelect.value as SemanticView;
+    study.setView(state.semanticView);
     semanticDescription.textContent = semanticViewDescription(state.semanticView);
     legend.update(state.semanticView);
     requestSemanticView();
@@ -1343,6 +1592,7 @@ export function mountApplication(host: HTMLElement): () => void {
 
   qualitySelect.addEventListener('change', () => {
     state.qualityProfile = qualitySelect.value as QualityProfileId;
+    study.refreshQuality();
     const profile = currentQualityProfile();
     qualityDescription.textContent = profile.description;
     // Plan §4 recommended framing, driven by the profile's period policy
@@ -1357,14 +1607,31 @@ export function mountApplication(host: HTMLElement): () => void {
 
   function setInteractionMode(mode: InteractionMode): void {
     state.interactionMode = mode;
+    study.handles.cancel();
+    study.syncLine();
+    canvasShell.classList.toggle('drawing-cut', mode === 'line');
     panToolButton.setAttribute('aria-pressed', String(mode === 'pan'));
     regionToolButton.setAttribute('aria-pressed', String(mode === 'region'));
     canvasShell.classList.toggle('explorer--region-tool', mode === 'region');
-    interactionHint.textContent =
-      mode === 'region'
-        ? 'Drag a box to zoom · click to inspect'
-        : 'Drag to pan · Shift-drag to zoom area · click to inspect';
+    updateInteractionHint(mode);
   }
+
+  function updateInteractionHint(mode: InteractionMode) {
+    const target = study.handles.activeName();
+    const click = target ? 'click to move ' + target : 'click to inspect';
+    interactionHint.textContent =
+      mode === 'line'
+        ? 'Drag to trace stability · Escape cancels'
+        : mode === 'region'
+          ? 'Drag a box to zoom · ' + click
+          : 'Drag to pan · Shift-drag to zoom area · ' + click;
+  }
+
+  renderCanvas.addEventListener('mouseenter', () => {
+    if (state.interactionMode === 'pan' && !study.handles.activeName())
+      interactionHint.textContent = 'Click to inspect · Double-click to zoom · Shift-drag a box';
+  });
+  renderCanvas.addEventListener('mouseleave', () => updateInteractionHint(state.interactionMode));
 
   panToolButton.addEventListener('click', () => setInteractionMode('pan'));
   regionToolButton.addEventListener('click', () => setInteractionMode('region'));
@@ -1393,7 +1660,7 @@ export function mountApplication(host: HTMLElement): () => void {
     'wheel',
     (event) => {
       event.preventDefault();
-      zoom(event.deltaY < 0 ? 'in' : 'out', canvasPoint(event));
+      zoom(event.deltaY < 0 ? 'in' : 'out', canvasPoint(event), true);
     },
     { passive: false },
   );
@@ -1412,7 +1679,12 @@ export function mountApplication(host: HTMLElement): () => void {
     const dyCss = (latest.y - pointerSession.origin.y) * rect.height;
     if (Math.hypot(dxCss, dyCss) > 3) state.dragging = true;
     if (!state.dragging) return;
-    if (pointerSession.kind === 'region') {
+    if (pointerSession.kind === 'line') {
+      zoomSelection.style.left = String(pointerSession.origin.x * 100) + '%';
+      zoomSelection.style.top = String(pointerSession.origin.y * 100) + '%';
+      zoomSelection.style.width = String(Math.hypot(dxCss, dyCss)) + 'px';
+      zoomSelection.style.transform = 'rotate(' + String(Math.atan2(dyCss, dxCss)) + 'rad)';
+    } else if (pointerSession.kind === 'region') {
       updateZoomSelection(pointerSession.origin, latest);
     } else {
       const size = dimensions(rect);
@@ -1438,9 +1710,17 @@ export function mountApplication(host: HTMLElement): () => void {
     }
     renderCanvas.classList.remove('explorer__canvas--grabbing');
     canvasShell.classList.remove('explorer--selecting');
+    zoomSelection.classList.remove('zoom-selection--line');
     zoomSelection.removeAttribute('style');
     const session = pointerSession;
-    if (state.dragging && session.kind === 'region') {
+    if (session.kind === 'line') {
+      setInteractionMode('pan');
+      const size = dimensions();
+      const toPoint = (p: CanvasPoint) =>
+        pixelToComplex(session.viewport, size, p.x * size.width, p.y * size.height);
+      if (state.dragging) study.trace([toPoint(session.origin), toPoint(session.latest)]);
+      else inspectAt(session.origin);
+    } else if (state.dragging && session.kind === 'region') {
       const rect = canvasStack.getBoundingClientRect();
       const widthCss = Math.abs(session.latest.x - session.origin.x) * rect.width;
       const heightCss = Math.abs(session.latest.y - session.origin.y) * rect.height;
@@ -1466,6 +1746,7 @@ export function mountApplication(host: HTMLElement): () => void {
             `${centerX}% ${centerY}%`,
           );
           performance.mark('mi:interaction-feedback');
+          remember(session.viewport);
           state.viewport = next;
           updateCoordinateReadout();
           showFeedback('Zoomed to selected area.');
@@ -1475,8 +1756,10 @@ export function mountApplication(host: HTMLElement): () => void {
         inspectAt(session.latest);
       }
     } else if (state.dragging) {
+      remember(session.viewport);
       scheduleRender();
     } else if (session.catalogInspect) {
+      study.handles.place(session.catalogInspect.center);
       inspectPoint(session.catalogInspect.center, session.catalogInspect);
     } else {
       inspectAt(canvasPoint(event));
@@ -1491,6 +1774,8 @@ export function mountApplication(host: HTMLElement): () => void {
 
   /** One arrow-key pan of a tenth of the view; the image moves by (sx, sy) steps. */
   function panByKey(sx: number, sy: number): void {
+    if (pointerSession?.kind === 'line') cancelPointerSession(false);
+    remember();
     applyPresentationPreview(`translate3d(${sx * 10}%, ${sy * 10}%, 0)`);
     performance.mark('mi:interaction-feedback');
     const size = dimensions();
@@ -1504,7 +1789,64 @@ export function mountApplication(host: HTMLElement): () => void {
     updateCoordinateReadout();
   }
 
+  function zoomToPoint() {
+    const center = state.selectedPoint;
+    if (!center) {
+      showFeedback('Select a point first.');
+      return;
+    }
+    cancelPointerSession(false);
+    const entry = lookupCatalog(state.selectedCatalogId);
+    const spanY = Math.max(
+      MIN_SCALE,
+      Math.min(state.viewport.spanY / 2, entry ? zoomSpanFor(entry) : state.viewport.spanY / 4),
+    );
+    if (
+      spanY === state.viewport.spanY &&
+      center.re === state.viewport.center.re &&
+      center.im === state.viewport.center.im
+    ) {
+      showFeedback(ZOOM_LIMIT_MESSAGE);
+      return;
+    }
+    remember();
+    clearPresentationPreview();
+    state.viewport = { center, spanY };
+    updateCoordinateReadout();
+    scheduleRender(true);
+    navigation.map();
+  }
+  canvasStack.addEventListener('dblclick', (event) => {
+    if (study.guided() || state.interactionMode !== 'pan' || event.shiftKey) return;
+    if (
+      event.target === renderCanvas ||
+      (event.target instanceof Element && event.target.closest('.catalog-marker'))
+    )
+      zoomToPoint();
+  });
+  const mapKeys = new Map<string, () => void>([
+    ['Backspace', navigation.back],
+    ['e', navigation.evidence],
+    ['l', navigation.legend],
+    ['f', navigation.find],
+    ['z', zoomToPoint],
+    ['a', () => study.pick(0)],
+    ['b', () => study.pick(1)],
+  ]);
+  canvasStack.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return;
+    if (
+      event.target !== renderCanvas &&
+      !(event.target instanceof Element && event.target.closest('.catalog-marker'))
+    )
+      return;
+    const action = mapKeys.get(event.key);
+    if (!action) return;
+    event.preventDefault();
+    action();
+  });
   renderCanvas.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
     switch (event.key) {
       case '+':
       case '=':
@@ -1547,6 +1889,7 @@ export function mountApplication(host: HTMLElement): () => void {
       case 'inspection': {
         if (message.requestId !== state.activeInspectionRequestId) break;
         const coordinate = formattedSelectedPoint(message.result.point);
+        study.select(message.result.point, message.result.orbit);
         inspector.show(
           message.result,
           lookupCatalog(state.selectedCatalogId),
@@ -1619,6 +1962,8 @@ export function mountApplication(host: HTMLElement): () => void {
 
   const resizeObserver = new ResizeObserver(() => scheduleRender());
   resizeObserver.observe(canvasStack);
+  study.setView(state.semanticView);
+  study.start();
   scheduleRender(true);
   restoreFromLink();
 
@@ -1628,6 +1973,7 @@ export function mountApplication(host: HTMLElement): () => void {
     if (urlTimer !== undefined) clearTimeout(urlTimer);
     if (noticeTimer !== undefined) clearTimeout(noticeTimer);
     resizeObserver.disconnect();
+    study.dispose();
     longTaskObserver?.disconnect();
     document.removeEventListener('keydown', onDocumentKeydown);
     workerClient.dispose();
@@ -1659,18 +2005,19 @@ function createHeader(showGuidance: () => void): HTMLElement {
     className: 'icon-button icon-button--quiet',
     title: 'How to use the explorer',
   });
-  setIcon(aboutButton, 'info', 'Guide');
+  setIcon(aboutButton, 'info', 'Help');
   aboutButton.addEventListener('click', showGuidance);
   header.append(identity, aboutButton);
   return header;
 }
 
-function createGuidance(): {
+function createGuidance(onDismiss: () => void): {
   readonly element: HTMLElement;
   readonly show: () => void;
+  readonly hide: () => boolean;
 } {
   const root = element('section', {
-    className: 'guidance guidance--visible',
+    className: location.hash.startsWith('#study/') ? 'guidance' : 'guidance guidance--visible',
     attributes: {
       'aria-labelledby': 'guidance-title',
     },
@@ -1680,34 +2027,65 @@ function createGuidance(): {
     attributes: { id: 'guidance-title' },
   });
   const copy = element('p', {
-    text: 'This view colors evidence about attracting behavior—not simply whether a point is black or escaped.',
+    text: 'In Stability, brighter regions attract faster. Select a point to see its orbit and evidence.',
+  });
+  const touch = element('p', {
+    className: 'guidance-touch',
+    text: 'Tap a point to inspect it. Drag to pan and use + or − to zoom. Brighter areas attract faster.',
   });
   const tips = element('ul', { className: 'guidance__tips' });
   for (const tip of [
-    'Scroll or use + and − to zoom',
-    'Drag to pan; choose Zoom area or hold Shift to draw a zoom box',
-    'Select a point to inspect the evidence',
-    'Choose Quick, Balanced, or Detailed to change the numerical search budget',
+    'Drag to pan. Scroll or use + and − to zoom.',
+    'Shift-drag to zoom into a box. Back retraces your path.',
+    'Double-click a point to zoom in. Use Find to jump to a component.',
   ]) {
     tips.append(element('li', { text: tip }));
   }
   const dismiss = button('Explore', { className: 'primary-button' });
-  const hide = (): void => {
+  const hide = (): boolean => {
+    if (!root.classList.contains('guidance--visible')) return false;
     performance.mark('mi:guidance-interaction');
     root.classList.remove('guidance--visible');
+    return true;
   };
-  dismiss.addEventListener('click', hide);
+  const closeGuide = () => {
+    hide();
+    onDismiss();
+  };
+  dismiss.addEventListener('click', closeGuide);
   const close = button('', {
     className: 'icon-button icon-button--quiet guidance__close',
     title: 'Dismiss guide',
   });
   setIcon(close, 'close');
   close.setAttribute('aria-label', 'Dismiss guide');
-  close.addEventListener('click', hide);
-  root.append(close, heading, copy, tips, dismiss);
+  close.addEventListener('click', closeGuide);
+  const shortcuts = element('details', { className: 'map-keys' });
+  shortcuts.append(element('summary', { text: 'Keyboard shortcuts' }));
+  for (const [key, description] of [
+    ['Ctrl / ⌘ + K', 'Find from anywhere'],
+    ['F', 'Find from the map'],
+    ['E', 'Point evidence'],
+    ['L', 'Legend'],
+    ['Z', 'Zoom to selection'],
+    ['A / B', 'Choose or pin a point in comparisons'],
+    ['Backspace', 'Previous map view'],
+    ['Esc', 'Cancel or return to map'],
+  ] as const) {
+    const row = element('div');
+    row.append(element('kbd', { text: key }), description);
+    shortcuts.append(row);
+  }
+  root.append(close, heading, copy, tips, touch, dismiss, shortcuts);
   return {
     element: root,
-    show: () => root.classList.add('guidance--visible'),
+    hide,
+    show: () => {
+      root.classList.add('guidance--visible');
+      root.scrollIntoView({ block: 'nearest' });
+      shortcuts.open = true;
+      dismiss.focus({ preventScroll: true });
+    },
   };
 }
 
@@ -1843,7 +2221,12 @@ function createInspector(onChild: (rotation: ChildRotation, period: number) => v
     if (orbit.status === 'attracting-cycle') {
       addFact('Detected period', String(orbit.period));
       addFact('Multiplier magnitude', orbit.multiplierMagnitude.toPrecision(7));
-      addFact('Multiplier angle', `${((orbit.multiplierAngle * 180) / Math.PI).toFixed(3)}°`);
+      addFact(
+        'Multiplier angle',
+        orbit.multiplierMagnitude === 0
+          ? 'Undefined at zero'
+          : `${((orbit.multiplierAngle * 180) / Math.PI).toFixed(3)}°`,
+      );
       addFact(
         'Stability exponent κ',
         Number.isFinite(orbit.stabilityExponent) ? orbit.stabilityExponent.toPrecision(7) : '∞',
@@ -1978,6 +2361,7 @@ const LENS_TICKS: readonly (readonly [number, number])[] = [
   [2, 3],
   [1, 4],
   [3, 4],
+  [1, 8],
   [1, 5],
   [2, 5],
   [3, 5],
@@ -2021,11 +2405,13 @@ function componentLens(
     svg.append(
       svgElement('circle', { class: 'lens__tick', cx: x.toFixed(2), cy: y.toFixed(2), r: '2.5' }),
     );
-    if (q <= 4) {
+    if (q <= 4 || q === 8) {
       const child = button('', { className: 'lens__child' });
       child.setAttribute('aria-label', `Zoom to the ${p}/${q} child, period ${q * period}`);
-      child.style.left = `${((x + 100) / 2).toFixed(2)}%`;
-      child.style.top = `${((y + 100) / 2).toFixed(2)}%`;
+      child.title = `${p}/${q} turn per return · ${period} × ${q} = period ${q * period}`;
+      const [hx, hy] = point(radius + 8, theta);
+      child.style.left = `${((hx + 100) / 2).toFixed(2)}%`;
+      child.style.top = `${((hy + 100) / 2).toFixed(2)}%`;
       child.addEventListener('click', () => onChild({ numerator: p, denominator: q }, period));
       plane.append(child);
       const [lx, ly] = point(radius + 16, theta);
@@ -2068,14 +2454,31 @@ function componentLens(
 
   plane.prepend(svg);
   const figure = element('figure', { className: 'lens' });
-  figure.append(
-    element('h3', { className: 'eyebrow', text: 'Component lens' }),
-    plane,
-    element('figcaption', {
-      className: 'lens__caption',
-      text: 'This component as the disk of its multiplier λ: the dot is this point; rings are |λ| = ¼, ½, ¾; p/q marks where child components attach; select one to zoom to that child. The multiplier view draws the same rings and rays.',
+  const caption = element('figcaption', { className: 'lens__caption' });
+  caption.append(
+    element('p', {
+      text: `One return takes ${period} ${period === 1 ? 'step' : 'steps'}. The dot shows how a tiny deviation changes after that return. Its distance from the center gives the fraction left. The rings mark 25%, 50% and 75%.`,
+    }),
+    element('strong', { text: 'Choose a fraction to visit a child' }),
+    element('p', {
+      text: `From period ${period}, 1/2 leads to period ${2 * period}, 1/4 to period ${4 * period} and 1/8 to period ${8 * period}.`,
     }),
   );
+  const why = element('details');
+  why.append(
+    element('summary', { text: 'Why does the period multiply?' }),
+    element('p', {
+      text: `The multiplier λ describes both shrinking and turning. At the rim, |λ| = 1. At 1/4, a tiny deviation turns 90° per return. Four returns bring its direction back, taking 4 × ${period} = ${4 * period} steps. The satellite cycle that appears there has that period.`,
+    }),
+    element('p', {
+      text: 'At 1/8 the turn is 45°, so it takes eight returns. For a reduced fraction p/q, the turn is p/q of a circle and q is the first number of returns that restores the direction. That is why 1/4 and 3/4 lead to different children of the same period.',
+    }),
+    element('p', {
+      text: 'These are angles in the multiplier disk. The corresponding attachment points on the map need not be evenly spaced.',
+    }),
+  );
+  caption.append(why);
+  figure.append(element('h3', { className: 'eyebrow', text: 'Component lens' }), plane, caption);
   return figure;
 }
 

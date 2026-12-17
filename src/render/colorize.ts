@@ -1,3 +1,4 @@
+import { stabilityColor, exteriorColor } from '../domain/semantic';
 import {
   buildPeriodKey,
   crossesMultiplierContour,
@@ -144,7 +145,7 @@ const writeEscaped = (
 ): void => {
   const band = fractionOf(fractionOf(smoothIteration * ESCAPE_BAND_RATE) + 1);
   if (view === 'stability') {
-    writeGray(rgba, offset, clampByte(18 + 42 * band));
+    writeColor(rgba, offset, exteriorColor(band));
     return;
   }
   writeHsl(rgba, offset, 210 + 35 * band, 0.55, 0.12 + 0.16 * band);
@@ -169,7 +170,7 @@ const writeAttracting = (
   }
   const stabilityExponent = -Math.log(multiplierMagnitude) / period;
   const normalized = Number.isFinite(stabilityExponent) ? 1 - Math.exp(-stabilityExponent) : 1;
-  writeGray(rgba, offset, clampByte(35 + 205 * normalized));
+  writeColor(rgba, offset, stabilityColor(normalized));
 };
 
 /** One attracting multiplier pixel; `phase` is its stripe phase (MultiplierNeighbours.write). */
@@ -231,6 +232,7 @@ const writeColor = (rgba: Uint8ClampedArray, offset: number, color: Rgba): void 
   rgba[offset] = color[0];
   rgba[offset + 1] = color[1];
   rgba[offset + 2] = color[2];
+  rgba[offset + 3] = color[3];
 };
 
 /**

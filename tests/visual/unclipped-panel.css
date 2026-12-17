@@ -3,3 +3,9 @@
 .side-panel {
   overflow: visible !important;
 }
+
+/* Firefox can paint the fixed, offscreen skip link in an above-viewport
+   slice of this tall element capture. Keep the page chrome out of the crop. */
+.skip-link:not(:focus) {
+  visibility: hidden !important;
+}

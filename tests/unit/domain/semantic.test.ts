@@ -36,13 +36,13 @@ describe('semantic coloring', () => {
     ).toEqual([96, 96, 96, 255]);
   });
 
-  it('uses multiplier angle for hue and stability exponent for grayscale', () => {
+  it('uses multiplier angle for hue and stability exponent for the teal ramp', () => {
     const multiplier = colorForOrbit(attracting, 'multiplier');
     const stability = colorForOrbit(attracting, 'stability');
 
     expect(multiplier[0]).not.toBe(multiplier[1]);
-    expect(stability[0]).toBe(stability[1]);
-    expect(stability[1]).toBe(stability[2]);
+    expect(stability[0]).toBeLessThan(stability[1]);
+    expect(stability[1]).toBeLessThan(stability[2]);
     expect(stability[3]).toBe(255);
   });
 
@@ -60,8 +60,8 @@ describe('semantic coloring', () => {
     );
 
     expect(escaped).not.toEqual([96, 96, 96, 255]);
-    expect(escaped[0]).toBe(escaped[1]);
-    expect(escaped[1]).toBe(escaped[2]);
+    expect(escaped[0]).toBeLessThan(escaped[1]);
+    expect(escaped[1]).toBeLessThan(escaped[2]);
   });
 
   it('maps compact semantic-frame fields exactly like structured orbit results', () => {

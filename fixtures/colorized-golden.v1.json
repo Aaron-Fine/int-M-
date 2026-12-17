@@ -5,10 +5,10 @@
     "height": 100
   },
   "colorizer": "colorizeFrame (src/render/colorize.ts): stability and multiplier palettes, five-period Okabe-Ito key with isolation dimming (MI-UX-018, MI-UX-021)",
-  "generatedFrom": "aec0223",
+  "generatedFrom": "951a2af",
   "cases": {
     "mi-easy-default-full/stability": {
-      "sha256": "bd30ad7f640692877e6a1f83319eca4ca3dc8f7fbdfcd522a41cbbf3a2af8d15"
+      "sha256": "69aabd354daf08592cc54eddbecf346d018db021d86fe8339bb9a410774fd76e"
     },
     "mi-easy-default-full/multiplier": {
       "sha256": "4d965b754d5da03d4c94e7c6956a7a058e6c28d82fcd56f68fbee8052449a57b"
@@ -24,7 +24,7 @@
       ]
     },
     "mi-hard-supplied-126x/stability": {
-      "sha256": "751b2f15597f7edbcb6e6595331554d2e818b1b77ab7b446accf81a80836b203"
+      "sha256": "b921de5843ca83d22f34f02b2acb1b75f0eb7b5bd13f5a55d9ce7780b3c36d5e"
     },
     "mi-hard-supplied-126x/multiplier": {
       "sha256": "4a76199fc63f9895ceb02c31321f5db6fbafa5cd363a90e7130d84fa8e02f6a1"
@@ -40,7 +40,7 @@
       ]
     },
     "mi-fallback-budget-exhaustion/stability": {
-      "sha256": "04e55beccfa552ff0bda92e7172dae006e554805dfd8830c13c80eea7f6a31e5"
+      "sha256": "6867155e24ad7713d51c890b716049db14f43932b208f99bea3bea9f4632208b"
     },
     "mi-fallback-budget-exhaustion/multiplier": {
       "sha256": "16c83db21346766ee3c07711c2b8c751ab93d153fe40c3428c917281ce0e4f82"

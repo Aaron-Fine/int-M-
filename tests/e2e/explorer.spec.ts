@@ -1429,7 +1429,7 @@ test.describe('Mandelbrot Interiority explorer', () => {
     await page.goto('/?v=1&c=-0.75,0&s=2.5&view=multiplier&q=balanced&sel=-0.4,0.3');
     const lens = page.locator('.inspector .lens');
     await expect(lens).toBeVisible();
-    await expect(lens.locator('.lens__child')).toHaveCount(5);
+    await expect(lens.locator('.lens__child')).toHaveCount(6);
     await expectNoAccessibilityViolations(page);
 
     // The 1/3 child of the main cardioid is the rabbit, which the catalog names.
@@ -2774,14 +2774,15 @@ test.describe('Catalog core (ADR 0014)', () => {
   const panelOf = (page: Page) => page.getByRole('region', { name: 'Catalog' });
   const CORE_FILE = '**/core.v1*.bin';
   /** Holds the core's response until the returned function is called. */
-  const holdCore = async (page: Page): Promise<() => void> => {
+  const holdCore = async (page: Page, fail = false): Promise<() => void> => {
     let release = (): void => undefined;
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
     await page.route(CORE_FILE, async (route) => {
       await held;
-      await route.continue();
+      if (fail) await route.abort('internetdisconnected');
+      else await route.continue();
     });
     return release;
   };
@@ -2866,6 +2867,20 @@ test.describe('Catalog core (ADR 0014)', () => {
       'aria-current',
       'true',
     );
+  });
+
+  test('Back drops a pending catalog id after loading fails', async ({ page }) => {
+    const release = await holdCore(page, true);
+    await page.goto('/?v=1&c=-0.75,0&s=2.5&sel=mi-p5-1-2');
+    await expect(page.locator('#explorer')).toHaveAttribute('data-render-stage', 'stable', {
+      timeout: 20000,
+    });
+    await page.getByRole('button', { name: 'Zoom in' }).click();
+    release();
+    await expect(panelOf(page)).toHaveAttribute('data-catalog-core', 'failed');
+    await page.locator('.map-navigation').getByText('Back').click();
+    await expect(page.locator('.feedback')).toContainText('unavailable');
+    await expect.poll(() => new URL(page.url()).searchParams.get('sel')).toBeNull();
   });
 
   test('says so when the core for a linked generated entry cannot load', async ({ page }) => {

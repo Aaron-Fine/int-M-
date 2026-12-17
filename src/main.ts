@@ -1,4 +1,5 @@
 import './styles.css';
+import './ui/workspaces.css';
 import { mountApplication } from './ui/application';
 
 const host = document.querySelector<HTMLElement>('#app');
